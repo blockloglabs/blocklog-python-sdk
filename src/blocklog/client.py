@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from typing import Any
+from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
 from blocklog.api.approval import ApprovalClient
@@ -31,10 +31,122 @@ from blocklog.signing.ed25519 import hash_sign
 from blocklog.transport.httpx_sync import SyncTransport
 from blocklog.transport.retry import RetryPolicy
 
+if TYPE_CHECKING:
+    from blocklog.integrations.langchain import BlocklogLangChainCallbackHandler
+    from blocklog.integrations.langgraph import BlocklogLangGraphCallbackHandler
+    from blocklog.integrations.litellm import BlocklogLiteLLMCallbackHandler
+
 logger = logging.getLogger("blocklog")
 
 
-class BlocklogClient:
+class _BaseBlocklogClient:
+    """Shared configuration, event-building, signing, and offline verification logic."""
+
+    def __init__(self, config: BlocklogConfig | None = None, **kwargs: Any) -> None:
+        self.config = config or BlocklogConfig(**kwargs)
+        self.retry = RetryPolicy(max_retries=self.config.max_retries)
+        self.buffer = EventBuffer(batch_size=self.config.batch_size)
+        self.hooks: list[Any] = []
+        self.trust = ReceiptVerificationClient()
+
+    def session(
+        self,
+        *,
+        agent_id: str | None = None,
+        source: str = "python-sdk",
+        workflow_id: Any = None,
+    ):
+        """Open an ``agent_session`` context manager (backward-compatible).
+
+        Prefer the ``@blocklog.agent`` decorator for new code.
+        """
+        return agent_session(agent_id=agent_id, source=source, workflow_id=workflow_id)
+
+    def _build_event(
+        self, *, event_type: str, payload: dict[str, Any], **kwargs: Any
+    ) -> EventEnvelope:
+        context = get_context()
+        event = EventEnvelope(
+            event_type=event_type,
+            payload=payload,
+            source=kwargs.get("source")
+            or (context.source if context else "python-sdk"),
+            trace_id=kwargs.get("trace_id") or (context.trace_id if context else None),
+            session_id=kwargs.get("session_id")
+            or (context.session_id if context else None),
+            workflow_id=kwargs.get("workflow_id")
+            or (context.workflow_id if context else None),
+            agent_id=kwargs.get("agent_id") or (context.agent_id if context else None),
+            parent_event_id=kwargs.get("parent_event_id"),
+            root_event_id=kwargs.get("root_event_id"),
+            span_id=kwargs.get("span_id"),
+            attempt_no=kwargs.get("attempt_no", 1),
+            causality_type=kwargs.get("causality_type"),
+            agent_metadata=kwargs.get("agent_metadata", {}),
+        )
+        if not event.idempotency_key:
+            event.idempotency_key = self._idempotency_key(event)
+        return event
+
+    def _serialize(self, envelope: EventEnvelope) -> dict[str, Any]:
+        payload: dict[str, Any] = {
+            "event_type": envelope.event_type,
+            "timestamp": envelope.timestamp.isoformat(),
+            "data": envelope.payload,
+            "source": envelope.source,
+            "idempotency_key": envelope.idempotency_key,
+            "trace_id": str(envelope.trace_id) if envelope.trace_id else None,
+            "session_id": str(envelope.session_id) if envelope.session_id else None,
+            "workflow_id": str(envelope.workflow_id) if envelope.workflow_id else None,
+            "parent_event_id": str(envelope.parent_event_id)
+            if envelope.parent_event_id
+            else None,
+            "root_event_id": str(envelope.root_event_id)
+            if envelope.root_event_id
+            else None,
+            "span_id": envelope.span_id,
+            "attempt_no": envelope.attempt_no,
+            "causality_type": envelope.causality_type,
+            "schema_version": envelope.schema_version,
+            "event_version": envelope.event_version,
+            "agent_id": envelope.agent_id,
+            "agent_metadata": envelope.agent_metadata,
+        }
+        payload = apply_hooks(payload, self.hooks)
+        if self.config.signing_key:
+            alg = getattr(self.config, "signing_algorithm", "ed25519")
+            payload["log_signature"] = hash_sign(
+                payload,
+                private_key=self.config.signing_key,
+                algorithm=alg,
+                key_id=getattr(self.config, "key_id", None),
+            )
+            if getattr(self.config, "key_id", None):
+                payload["key_id"] = self.config.key_id
+        return payload
+
+    @staticmethod
+    def _idempotency_key(envelope: EventEnvelope) -> str:
+        return f"blk_{uuid4().hex}"
+
+    def verify_receipt(
+        self,
+        receipt: dict[str, Any] | str,
+        public_key: str | None = None,
+    ):
+        """Independently verify an authoritative Blocklog execution receipt offline."""
+        from blocklog.api.receipt_verifier import ReceiptVerifier
+
+        verifier = ReceiptVerifier()
+        if isinstance(receipt, str):
+            return verifier.verify_receipt_json(receipt, public_key=public_key)
+        artifact = (
+            receipt.get("receipt", receipt) if isinstance(receipt, dict) else receipt
+        )
+        return verifier.verify_receipt(artifact, public_key=public_key)
+
+
+class BlocklogClient(_BaseBlocklogClient):
     """The Blocklog client.
 
     Most users should call ``blocklog.init(api_key=...)`` instead of
@@ -72,8 +184,8 @@ class BlocklogClient:
         Layer 2 client for gateway features (risk, auth, consumption).
     """
 
-    def __init__(self, config: BlocklogConfig | None = None, **kwargs) -> None:
-        self.config = config or BlocklogConfig(**kwargs)
+    def __init__(self, config: BlocklogConfig | None = None, **kwargs: Any) -> None:
+        super().__init__(config, **kwargs)
         self.transport = SyncTransport(
             base_url=self.config.base_url,
             api_key=self.config.api_key,
@@ -81,9 +193,6 @@ class BlocklogClient:
             timeout=self.config.timeout,
             debug=self.config.debug,
         )
-        self.retry = RetryPolicy(max_retries=self.config.max_retries)
-        self.buffer = EventBuffer(batch_size=self.config.batch_size)
-        self.hooks: list = []
 
         logger.debug("Client initialized")
 
@@ -94,7 +203,6 @@ class BlocklogClient:
         self.replay = ReplayClient(self)
         self.compliance = ComplianceClient(self)
         self.verify = VerifyClient(self)
-        self.trust = ReceiptVerificationClient()
         self.traces = TracesClient(self)
         self.executions = ExecutionsAPI(self)
         self.teams = TeamsClient(self)
@@ -138,15 +246,15 @@ class BlocklogClient:
         """Auto-instrument the OpenAI Agents SDK."""
         return instrument_openai(self)
 
-    def instrument_litellm(self) -> BlocklogClient:
+    def instrument_litellm(self) -> BlocklogLiteLLMCallbackHandler:
         """Auto-instrument LiteLLM."""
         return instrument_litellm(self)
 
-    def instrument_langchain(self) -> BlocklogClient:
+    def instrument_langchain(self) -> BlocklogLangChainCallbackHandler:
         """Auto-instrument LangChain."""
         return instrument_langchain(self)
 
-    def instrument_langgraph(self) -> BlocklogClient:
+    def instrument_langgraph(self) -> BlocklogLangGraphCallbackHandler:
         """Auto-instrument LangGraph."""
         return instrument_langgraph(self)
 
@@ -254,11 +362,190 @@ class BlocklogClient:
         }
         payload = apply_hooks(payload, self.hooks)
         if self.config.signing_key:
+            alg = getattr(self.config, "signing_algorithm", "ed25519")
             payload["log_signature"] = hash_sign(
-                payload, private_key=self.config.signing_key
+                payload,
+                private_key=self.config.signing_key,
+                algorithm=alg,
+                key_id=getattr(self.config, "key_id", None),
             )
+            if getattr(self.config, "key_id", None):
+                payload["key_id"] = self.config.key_id
         return payload
 
     @staticmethod
     def _idempotency_key(envelope: EventEnvelope) -> str:
         return f"blk_{uuid4().hex}"
+
+    def execute_consequential_action(
+        self,
+        *,
+        action_type: str,
+        processor: str,
+        action_fn: Any | None = None,
+        amount_minor: int = 0,
+        currency: str = "USD",
+        destination: str | None = None,
+        subject_reference: str = "agent-runtime",
+        idempotency_key: str | None = None,
+        context: dict[str, Any] | None = None,
+        approval: dict[str, Any] | None = None,
+        verify_receipt: bool = True,
+        public_key: str | None = None,
+    ) -> dict[str, Any]:
+        """Execute a consequential agent action through the Blocklog verification gateway.
+
+        Full lifecycle:
+        1. Authorize: evaluates policies and risk, issues single-use execution token.
+        2. Verify & Consume: atomically marks single-use token as consumed.
+        3. Dispatch: executes caller action function (or simulated adapter).
+        4. Record Outcome: records the execution output and output hashes.
+        5. Issue Receipt: generates the authoritative, Ed25519-signed execution receipt.
+        6. Verify Receipt (optional): independently verifies the receipt artifact offline.
+        """
+        import uuid as _uuid
+
+        idem_key = idempotency_key or f"blk_act_{_uuid.uuid4().hex}"
+
+        # 1. Authorize
+        auth_res = self.execution_gateway.authorize(
+            processor=processor,
+            action_type=action_type,
+            amount_minor=amount_minor,
+            currency=currency,
+            destination=destination,
+            idempotency_key=idem_key,
+            subject_reference=subject_reference,
+            context=context or {},
+            approval=approval,
+        )
+
+        outcome_info = auth_res.get("outcome", {})
+        decision = outcome_info.get("decision")
+        if decision != "APPROVED" or not auth_res.get("token"):
+            return {
+                "executed": False,
+                "status": "DENIED" if decision == "DENIED" else "WAITING_FOR_APPROVAL",
+                "decision": decision,
+                "authorization": auth_res,
+                "reasons": outcome_info.get("reasons", []),
+            }
+
+        token = auth_res["token"]
+
+        # 2. Verify token
+        verified = self.execution_gateway.verify(
+            token=token,
+            processor=processor,
+            action_type=action_type,
+            amount_minor=amount_minor,
+            currency=currency,
+            idempotency_key=idem_key,
+            subject_reference=subject_reference,
+            destination=destination,
+        )
+        exec_id = verified.get("execution_id") or auth_res.get("execution_id")
+        if (
+            verified.get("authorized") is not True
+            or verified.get("shadow_mode")
+            or not exec_id
+        ):
+            return {
+                "executed": False,
+                "status": "VERIFICATION_FAILED",
+                "verification": verified,
+            }
+
+        # 3. Consume token
+        consumed = self.execution_gateway.consume(
+            token=token,
+            processor=processor,
+            action_type=action_type,
+        )
+        if consumed.get("newly_consumed") is not True:
+            return {
+                "executed": False,
+                "status": "CONSUMPTION_NOT_CONFIRMED",
+                "execution_id": exec_id,
+                "consumption": consumed,
+            }
+
+        # 4. Dispatch action
+        action_output: dict[str, Any] = {}
+        action_error = None
+        status = "SUCCEEDED"
+
+        if action_fn is not None:
+            try:
+                action_output = action_fn() or {}
+            # Intentional exception boundary: user action callbacks may raise any
+            # exception, which must be captured to record a FAILED execution outcome.
+            except Exception as exc:  # noqa: BLE001
+                status = "FAILED"
+                action_error = {"message": str(exc), "type": type(exc).__name__}
+        else:
+            action_output = {
+                "dispatched": True,
+                "adapter": processor,
+                "action": action_type,
+                "amount_minor": amount_minor,
+                "currency": currency,
+                "destination": destination,
+                "reference": f"sim_tx_{_uuid.uuid4().hex[:12]}",
+            }
+
+        # 5. Record outcome & retrieve authoritative receipt
+        outcome = self.execution_gateway.record_outcome(
+            execution_id=exec_id,
+            status=status,
+            output=action_output if status == "SUCCEEDED" else None,
+            error=action_error if status == "FAILED" else None,
+            outcome_source="TENANT_REPORTED",
+            issue_receipt=True,
+        )
+
+        receipt = outcome.get("receipt")
+        verification_result = None
+        if verify_receipt and receipt:
+            verification_result = self.verify_receipt(receipt, public_key=public_key)
+
+        return {
+            "executed": status == "SUCCEEDED",
+            "status": status,
+            "execution_id": exec_id,
+            "output": action_output,
+            "token_consumed": True,
+            "consumption": consumed,
+            "receipt": receipt,
+            "receipt_id": receipt.get("receipt_id")
+            if isinstance(receipt, dict)
+            else None,
+            "verified": verification_result.successful if verification_result else None,
+            "verification": verification_result.to_dict()
+            if verification_result
+            else None,
+        }
+
+    def verify_receipt(
+        self,
+        receipt: dict[str, Any] | str,
+        public_key: str | None = None,
+    ):
+        """Independently verify an authoritative Blocklog execution receipt offline."""
+        from blocklog.api.receipt_verifier import ReceiptVerifier
+
+        verifier = ReceiptVerifier()
+        if isinstance(receipt, str):
+            return verifier.verify_receipt_json(receipt, public_key=public_key)
+        artifact = (
+            receipt.get("receipt", receipt) if isinstance(receipt, dict) else receipt
+        )
+        return verifier.verify_receipt(artifact, public_key=public_key)
+
+    def issue_receipt(self, execution_id: str) -> dict[str, Any]:
+        """Issue or retrieve the authoritative signed receipt for a completed execution."""
+        return self.executions.issue_receipt(execution_id)
+
+    def export_receipt(self, receipt_id: str) -> dict[str, Any]:
+        """Export an authoritative receipt artifact bundle for offline verification."""
+        return self.executions.export_receipt(receipt_id)

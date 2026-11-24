@@ -1,16 +1,66 @@
-import asyncio
+from __future__ import annotations
 
-try:
-    import httpx
-except ModuleNotFoundError:  # pragma: no cover - exercised in local fallback mode
-    httpx = None
-    import requests
-else:
-    requests = None
+import asyncio
+from typing import Any, Protocol
 
 from blocklog.exceptions import TransportError, map_http_error
 
 from .auth import build_headers
+
+
+class _AsyncClientProtocol(Protocol):
+    async def request(
+        self,
+        method: str,
+        url: str,
+        *,
+        json: dict[str, Any] | None = None,
+        params: dict[str, Any] | None = None,
+        headers: dict[str, str] | None = None,
+    ) -> Any: ...
+
+    async def aclose(self) -> None: ...
+
+
+class _RequestsSessionProtocol(Protocol):
+    def request(
+        self,
+        method: str,
+        url: str,
+        *,
+        json: dict[str, Any] | None = None,
+        params: dict[str, Any] | None = None,
+        headers: dict[str, str] | None = None,
+        timeout: float | None = None,
+    ) -> Any: ...
+
+    def close(self) -> None: ...
+
+
+class _HttpxAsyncModuleProtocol(Protocol):
+    def AsyncClient(self, *, timeout: float) -> _AsyncClientProtocol: ...
+
+
+class _RequestsModuleProtocol(Protocol):
+    def Session(self) -> _RequestsSessionProtocol: ...
+
+
+httpx: _HttpxAsyncModuleProtocol | None
+requests: _RequestsModuleProtocol | None
+
+try:
+    import httpx as _httpx
+except ModuleNotFoundError:  # pragma: no cover - exercised in local fallback mode
+    httpx = None
+    try:
+        import requests as _requests
+    except ModuleNotFoundError:
+        requests = None
+    else:
+        requests = _requests
+else:
+    httpx = _httpx
+    requests = None
 
 
 class AsyncTransport:
@@ -28,11 +78,25 @@ class AsyncTransport:
         self.access_token = access_token
         self.timeout = timeout
         self.debug = debug
-        self.client = httpx.AsyncClient(timeout=timeout) if httpx is not None else None
-        self.requests_session = requests.Session() if requests is not None else None
+        self.client: _AsyncClientProtocol | None = (
+            httpx.AsyncClient(timeout=timeout) if httpx is not None else None
+        )
+        self.requests_session: _RequestsSessionProtocol | None = (
+            requests.Session() if requests is not None else None
+        )
+        if self.client is None and self.requests_session is None:
+            raise TransportError(
+                "No HTTP transport available. Install 'httpx' (recommended) or 'requests'."
+            )
 
     def set_access_token(self, token: str) -> None:
         self.access_token = token
+
+    async def aclose(self) -> None:
+        if self.client is not None:
+            await self.client.aclose()
+        if self.requests_session is not None:
+            await asyncio.to_thread(self.requests_session.close)
 
     async def request(
         self,
@@ -66,7 +130,7 @@ class AsyncTransport:
                 params=params,
                 headers=request_headers,
             )
-        else:
+        elif self.requests_session is not None:
             response = await asyncio.to_thread(
                 self.requests_session.request,
                 method,
@@ -75,6 +139,10 @@ class AsyncTransport:
                 params=params,
                 headers=request_headers,
                 timeout=self.timeout,
+            )
+        else:
+            raise TransportError(
+                "No HTTP transport available. Install 'httpx' (recommended) or 'requests'."
             )
         status_code = getattr(response, "status_code", 0)
         ok = getattr(response, "is_success", None)

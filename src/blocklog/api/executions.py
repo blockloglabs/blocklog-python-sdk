@@ -30,6 +30,9 @@ class ExecutionsAPI:
         context: dict[str, Any] | None = None,
         context_provenance: dict[str, Any] | None = None,
         timeout_at: datetime | None = None,
+        action_type: str | None = None,
+        target_resource: str | None = None,
+        adapter_id: str | None = None,
     ) -> Execution:
         """
         Create a new execution record.
@@ -50,10 +53,9 @@ class ExecutionsAPI:
         Returns:
             Execution: Created execution record
         """
-        # The backend declares these as FastAPI query parameters, not a JSON body.
         response = self._client._post(
             "/executions/",
-            params={
+            json={
                 "execution_id": execution_id,
                 "agent_id": agent_id,
                 "agent_version": agent_version,
@@ -65,6 +67,9 @@ class ExecutionsAPI:
                 "context": context,
                 "context_provenance": context_provenance,
                 "timeout_at": timeout_at.isoformat() if timeout_at else None,
+                "action_type": action_type,
+                "target_resource": target_resource,
+                "adapter_id": adapter_id,
             },
         )
         return Execution(**response)
@@ -101,7 +106,7 @@ class ExecutionsAPI:
         Returns:
             List of Execution records
         """
-        params = {"limit": limit, "offset": offset}
+        params: dict[str, int | str] = {"limit": limit, "offset": offset}
         if agent_id:
             params["agent_id"] = agent_id
         if status:
@@ -133,7 +138,7 @@ class ExecutionsAPI:
 
         response = self._client._post(
             f"/executions/{execution_id}/status",
-            params=json_data,
+            json=json_data,
         )
         return Execution(**response)
 
@@ -197,9 +202,17 @@ class ExecutionsAPI:
 
         response = self._client._post(
             f"/executions/{execution_id}/steps",
-            params=json_data,
+            json=json_data,
         )
         return ExecutionStep(**response)
+
+    def issue_receipt(self, execution_id: str) -> dict[str, Any]:
+        """Issue (or return) the one authoritative receipt for a terminal execution."""
+        return self._client._post(f"/receipts/executions/{execution_id}/issue")
+
+    def export_receipt(self, receipt_id: str) -> dict[str, Any]:
+        """Download an authoritative receipt artifact for offline verification."""
+        return self._client._get(f"/receipts/{receipt_id}/export")
 
     def get_steps(self, execution_id: str) -> builtins.list[ExecutionStep]:
         """

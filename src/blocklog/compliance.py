@@ -20,6 +20,7 @@ Usage (Layer 1)::
 
 from __future__ import annotations
 
+import builtins
 from typing import Any
 
 
@@ -58,7 +59,7 @@ def get(report_id: str) -> dict[str, Any]:
     return get_client().compliance.get(report_id)
 
 
-def list() -> list[dict[str, Any]]:
+def list() -> builtins.list[dict[str, Any]]:
     """List all compliance reports for the company."""
     from blocklog._global import get_client
 
@@ -75,7 +76,7 @@ def dashboard() -> dict[str, Any]:
 def share(
     report_id: str,
     *,
-    recipients: list[str] | None = None,
+    recipients: builtins.list[str] | None = None,
     recipient_email: str | None = None,
     expires_in: int | None = None,
     expires_in_days: int | None = None,

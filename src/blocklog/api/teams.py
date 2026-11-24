@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import builtins
 from typing import TYPE_CHECKING, Any
 
 from blocklog.models.teams import (
@@ -35,7 +36,7 @@ class TeamMembersClient:
         email: str | None = None,
         role: TeamRole | None = None,
         is_on_call: bool = False,
-        notification_channels: list[str] | None = None,
+        notification_channels: builtins.list[str] | None = None,
     ) -> TeamMember:
         payload: dict[str, Any] = {
             "is_on_call": is_on_call,
@@ -60,7 +61,7 @@ class TeamMembersClient:
         *,
         role: TeamRole | None = None,
         is_on_call: bool | None = None,
-        notification_channels: list[str] | None = None,
+        notification_channels: builtins.list[str] | None = None,
     ) -> TeamMember:
         payload: dict[str, Any] = {}
         if role is not None:
@@ -138,7 +139,7 @@ class AsyncTeamMembersClient:
         email: str | None = None,
         role: TeamRole | None = None,
         is_on_call: bool = False,
-        notification_channels: list[str] | None = None,
+        notification_channels: builtins.list[str] | None = None,
     ) -> TeamMember:
         payload: dict[str, Any] = {
             "is_on_call": is_on_call,
@@ -163,7 +164,7 @@ class AsyncTeamMembersClient:
         *,
         role: TeamRole | None = None,
         is_on_call: bool | None = None,
-        notification_channels: list[str] | None = None,
+        notification_channels: builtins.list[str] | None = None,
     ) -> TeamMember:
         payload: dict[str, Any] = {}
         if role is not None:

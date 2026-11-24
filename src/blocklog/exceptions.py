@@ -8,6 +8,8 @@ Exceptions raised by the Blocklog SDK. All custom exceptions inherit from Blockl
 class BlocklogError(Exception):
     """Base exception for all Blocklog SDK errors."""
 
+    status_code: int | None = None
+
 
 class BlocklogCommitError(BlocklogError):
     """Raised when a decision context fails to commit to the backend."""
@@ -50,18 +52,15 @@ class ServerError(BlocklogError):
 
 
 def map_http_error(status_code: int, message: str) -> BlocklogError:
-    if status_code in (400, 422):
-        return ValidationError(message)
-    if status_code == 401:
-        return AuthenticationError(message)
-    if status_code == 403:
-        return AuthorizationError(message)
-    if status_code == 404:
-        return NotFoundError(message)
-    if status_code == 409:
-        return ConflictError(message)
-    if status_code == 429:
-        return RateLimitError(message)
-    if status_code >= 500:
-        return ServerError(message)
-    return BlocklogError(message)
+    error_class = {
+        400: ValidationError,
+        401: AuthenticationError,
+        403: AuthorizationError,
+        404: NotFoundError,
+        409: ConflictError,
+        422: ValidationError,
+        429: RateLimitError,
+    }.get(status_code, ServerError if status_code >= 500 else BlocklogError)
+    error = error_class(message)
+    error.status_code = status_code
+    return error

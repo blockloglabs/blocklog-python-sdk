@@ -64,7 +64,9 @@ class ReceiptVerificationClient:
         """
         return verify_receipt_standalone(
             receipt_json=receipt_json,
-            public_key=public_key,
+            public_key=public_key
+            if public_key is not None
+            else self.verifier.public_key,
             verify_signature=verify_signature,
             verify_merkle=verify_merkle,
         )
@@ -90,7 +92,9 @@ class ReceiptVerificationClient:
         """
         return verify_receipt_file(
             filepath=filepath,
-            public_key=public_key,
+            public_key=public_key
+            if public_key is not None
+            else self.verifier.public_key,
             verify_signature=verify_signature,
             verify_merkle=verify_merkle,
         )
@@ -112,7 +116,9 @@ class ReceiptVerificationClient:
         """
         return verify_receipt_standalone(
             receipt_json=receipt_json,
-            public_key=public_key,
+            public_key=public_key
+            if public_key is not None
+            else self.verifier.public_key,
             verify_signature=True,
             verify_merkle=False,
         )

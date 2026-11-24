@@ -24,6 +24,7 @@ Backend endpoints
 
 from __future__ import annotations
 
+import builtins
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -300,7 +301,7 @@ class IncidentsClient:
             )
         )
 
-    def annotations(self, incident_id: str) -> list[dict[str, Any]]:
+    def annotations(self, incident_id: str) -> builtins.list[dict[str, Any]]:
         """Return all annotations on an incident."""
         return self._client.retry.run(
             lambda: self._client.transport.request(
@@ -326,7 +327,7 @@ class IncidentsClient:
             )
         )
 
-    def workspace_items(self, incident_id: str) -> list[dict[str, Any]]:
+    def workspace_items(self, incident_id: str) -> builtins.list[dict[str, Any]]:
         """Return workspace items pinned to an incident."""
         return self._client.retry.run(
             lambda: self._client.transport.request(

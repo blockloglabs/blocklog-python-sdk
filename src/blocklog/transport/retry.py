@@ -5,6 +5,13 @@ from dataclasses import dataclass
 from random import random
 from time import sleep
 
+from blocklog.exceptions import (
+    BlocklogAuthError,
+    ConflictError,
+    NotFoundError,
+    ValidationError,
+)
+
 
 @dataclass(slots=True)
 class RetryPolicy:
@@ -14,38 +21,33 @@ class RetryPolicy:
     def backoff(self, attempt: int) -> float:
         return self.base_delay * (2**attempt) + random() * 0.1
 
+    @staticmethod
+    def _retryable(exc: Exception) -> bool:
+        if isinstance(
+            exc, (BlocklogAuthError, ConflictError, NotFoundError, ValidationError)
+        ):
+            return False
+        status = getattr(exc, "status_code", None)
+        if status is None:
+            status = getattr(getattr(exc, "response", None), "status_code", None)
+        return status is None or status == 429 or status >= 500
+
     def run(self, fn):
-        last_error = None
-        for attempt in range(self.max_retries):
+        attempts = max(1, self.max_retries)
+        for attempt in range(attempts):
             try:
                 return fn()
             except Exception as exc:
-                status_code = None
-                if hasattr(exc, "response") and exc.response is not None:
-                    status_code = getattr(exc.response, "status_code", None)
-                if status_code in (401, 403):
-                    raise
-
-                last_error = exc
-                if attempt == self.max_retries - 1:
+                if attempt == attempts - 1 or not self._retryable(exc):
                     raise
                 sleep(self.backoff(attempt))
-        raise RuntimeError("retry failed") from last_error
 
     async def run_async(self, fn):
-        last_error = None
-        for attempt in range(self.max_retries):
+        attempts = max(1, self.max_retries)
+        for attempt in range(attempts):
             try:
                 return await fn()
             except Exception as exc:
-                status_code = None
-                if hasattr(exc, "response") and exc.response is not None:
-                    status_code = getattr(exc.response, "status_code", None)
-                if status_code in (401, 403):
-                    raise
-
-                last_error = exc
-                if attempt == self.max_retries - 1:
+                if attempt == attempts - 1 or not self._retryable(exc):
                     raise
                 await asyncio.sleep(self.backoff(attempt))
-        raise RuntimeError("retry failed") from last_error

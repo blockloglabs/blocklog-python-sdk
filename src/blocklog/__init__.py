@@ -1,30 +1,34 @@
 """
-blocklog — Infrastructure for AI Decision-Making
-~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+blocklog — Trust Infrastructure for AI Agents
+~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+Verifiable Execution Evidence for Consequential AI Agent Actions.
 
-Record every decision your AI agents make.
+Capture consequential execution events, generate cryptographically signed
+tamper-evident execution receipts, and enable external parties to independently
+verify evidence offline.
+
+Three core pillars:
+1. CAPTURE — Record consequential agent actions and evidence.
+2. PROVE   — Generate signed, tamper-evident execution receipts.
+3. VERIFY  — Independently validate execution evidence.
 
 Quick start::
 
     import blocklog
 
-    blocklog.init(api_key="blk_...")
+    client = blocklog.init(api_key="blk_...")
 
-    @blocklog.agent(name="stock-trader")
-    def run():
-        with blocklog.decision(type="BUY", asset="TSLA") as d:
-            price = fetch_price("TSLA")
-            d.record_input(price=price)
-
-            order = place_order("TSLA", qty=100)
-            d.record_output(order_id=order.id)
-
-Public API
-----------
-``blocklog.init()``         — configure the SDK
-``@blocklog.agent``         — trace an AI agent function or class
-``@blocklog.tool``          — record a tool call with inputs/outputs
-``blocklog.decision()``     — context manager for AI decision recording
+    # Execute and evidence a consequential action
+    outcome = client.execute_consequential_action(
+        processor="financial.simulated.v1",
+        action_type="financial.payment.refund",
+        amount_minor=2500,
+        currency="USD",
+        destination="acct_customer_123",
+        subject_reference="agent:refund-assistant",
+        context={"order_id": "ord_987", "reason": "damaged_goods"},
+    )
+    print(f"Receipt ID: {outcome['receipt_id']}, Verified: {outcome['verified']}")
 """
 
 from __future__ import annotations
@@ -32,8 +36,9 @@ from __future__ import annotations
 # ── Tier 2: Governance & Investigation ────────────────────────────────────────
 from blocklog import approval
 
-# ── Tier 1: Getting Started ───────────────────────────────────────────────────
+# ── Tier 1: Getting Started & Execution Evidence ──────────────────────────────
 from blocklog._init_fn import health, init
+from blocklog.api.receipt_verifier import ReceiptVerifier, verify_receipt_standalone
 from blocklog.decorators.agent import agent
 from blocklog.decorators.tool import tool
 from blocklog.exceptions import (
@@ -49,6 +54,11 @@ from blocklog.exceptions import (
     ValidationError,
 )
 from blocklog.managers.decision import DecisionContext, decision
+from blocklog.models.events import (
+    AgentEvent,
+    ConsequentialActionOutcome,
+    ConsequentialActionRequest,
+)
 from blocklog.replay import replay
 from blocklog.team_utils import (
     can_manage_members,
@@ -60,18 +70,38 @@ from blocklog.team_utils import (
 
 __version__ = "0.2.6"
 
-# Expose only the minimum concepts required to understand Blocklog.
-# Advanced features (incident, verify, compliance, clients) are hidden
-# from quickstart autocomplete but remain accessible via their submodules.
+
+def verify_receipt(receipt: dict | str, public_key: str | None = None):
+    """Independently verify an execution receipt offline."""
+    from blocklog._global import get_client
+
+    client = get_client()
+    return client.verify_receipt(receipt, public_key=public_key)
+
+
+def execute_consequential_action(**kwargs):
+    """Execute a consequential agent action through the global Blocklog client."""
+    from blocklog._global import get_client
+
+    return get_client().execute_consequential_action(**kwargs)
+
+
 __all__ = [
-    # Tier 1
+    # Tier 1 - Core & Execution Evidence
     "init",
     "health",
     "agent",
     "tool",
     "decision",
     "DecisionContext",
-    # Tier 2
+    "execute_consequential_action",
+    "verify_receipt",
+    "ReceiptVerifier",
+    "verify_receipt_standalone",
+    "AgentEvent",
+    "ConsequentialActionRequest",
+    "ConsequentialActionOutcome",
+    # Tier 2 - Governance & Investigation
     "approval",
     "replay",
     # Exceptions
@@ -94,7 +124,6 @@ __all__ = [
 
 
 def __getattr__(name: str):
-    # Backward compatibility for direct client access (hidden from autocomplete)
     if name == "BlocklogClient":
         from blocklog.client import BlocklogClient
 

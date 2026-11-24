@@ -234,13 +234,20 @@ async def _run_async(
             raise
 
 
-def _wrap_class(cls: type, agent_name: str, meta: dict) -> type:
+def _wrap_class(cls: type[Any], agent_name: str, meta: dict[str, Any]) -> type[Any]:
     """Wrap the ``__init__`` of a class to open an agent session."""
     logger.warning(
         "blocklog: @agent on a class only emits AGENT_START. "
         "For full tracing, use @blocklog.agent on the method that runs the agent."
     )
-    original_init = cls.__init__
+    original_init = next(
+        (
+            base.__dict__["__init__"]
+            for base in cls.__mro__
+            if "__init__" in base.__dict__
+        ),
+        object.__init__,
+    )
 
     @functools.wraps(original_init)
     def new_init(self: Any, *args: Any, **kwargs: Any) -> None:
@@ -258,7 +265,7 @@ def _wrap_class(cls: type, agent_name: str, meta: dict) -> type:
         _emit("AGENT_START", {"agent_name": agent_name, **meta}, ctx)
         original_init(self, *args, **kwargs)
 
-    cls.__init__ = new_init
+    type.__setattr__(cls, "__init__", new_init)
     return cls
 
 

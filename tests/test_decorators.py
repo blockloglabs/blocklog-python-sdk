@@ -195,3 +195,100 @@ def test_decorator_no_args_syntax(mock_client):
 
     assert simple_agent() == "result"
     assert simple_tool(5) == 10
+
+
+def test_consequential_tool_fails_closed_on_gateway_errors_and_denials(mock_client):
+    """Consequential @tool must never execute locally when gateway fails or denies."""
+    from blocklog.exceptions import AuthorizationError, TransportError
+
+    executed_locally = []
+
+    @tool(
+        consequential=True,
+        processor="financial.simulated.v1",
+        action_type="financial.payment.refund",
+    )
+    def transfer_funds(amount_minor: int) -> dict:
+        executed_locally.append(amount_minor)
+        return {"transferred": amount_minor}
+
+    # 1. Network / gateway transport failure -> must raise and not execute locally
+    mock_client.execute_consequential_action = MagicMock(
+        side_effect=TransportError("gateway unreachable")
+    )
+    with pytest.raises(TransportError, match="gateway unreachable"):
+        transfer_funds(amount_minor=5000)
+    assert executed_locally == []
+
+    # 2. Authorization denial -> must raise AuthorizationError and not execute locally
+    mock_client.execute_consequential_action = MagicMock(
+        return_value={"executed": False, "status": "DENIED", "output": None}
+    )
+    with pytest.raises(AuthorizationError, match="DENIED"):
+        transfer_funds(amount_minor=5000)
+    assert executed_locally == []
+
+    # 3. Expired / invalid token verification failure -> must raise AuthorizationError
+    mock_client.execute_consequential_action = MagicMock(
+        return_value={
+            "executed": False,
+            "status": "VERIFICATION_FAILED",
+            "output": None,
+        }
+    )
+    with pytest.raises(AuthorizationError, match="VERIFICATION_FAILED"):
+        transfer_funds(amount_minor=5000)
+    assert executed_locally == []
+
+    # 4. Unconfigured global client -> must raise and not execute locally
+    set_client(None)
+    with pytest.raises(RuntimeError, match="Blocklog API key not configured"):
+        transfer_funds(amount_minor=5000)
+    assert executed_locally == []
+
+
+def test_consequential_async_tool_fails_closed(mock_client):
+    """Async @tool(consequential=True) must fail closed rather than bypassing gateway."""
+    from blocklog.exceptions import AuthorizationError
+
+    executed_locally = []
+
+    @tool(consequential=True)
+    async def async_transfer(amount_minor: int) -> dict:
+        executed_locally.append(amount_minor)
+        return {"transferred": amount_minor}
+
+    with pytest.raises(AuthorizationError, match="async @tool"):
+        asyncio.run(async_transfer(amount_minor=1000))
+    assert executed_locally == []
+
+
+def test_agent_decorator_class_inheritance_and_custom_constructor(mock_client):
+    """Verify @agent on classes preserves custom __init__ args, metadata, and subclassing."""
+
+    @agent(name="base-agent")
+    class BaseAgent:
+        def __init__(self, model: str, *, temperature: float = 0.0) -> None:
+            """Base constructor docstring."""
+            self.model = model
+            self.temperature = temperature
+
+        def run(self) -> str:
+            return f"{self.model}:{self.temperature}"
+
+    class ChildAgent(BaseAgent):
+        def __init__(self, model: str, role: str) -> None:
+            super().__init__(model, temperature=0.5)
+            self.role = role
+
+    base = BaseAgent("gpt-4o", temperature=0.2)
+    assert base.model == "gpt-4o"
+    assert base.temperature == 0.2
+    assert base.run() == "gpt-4o:0.2"
+    assert BaseAgent.__init__.__doc__ == "Base constructor docstring."
+
+    child = ChildAgent("claude", "analyst")
+    assert child.model == "claude"
+    assert child.temperature == 0.5
+    assert child.role == "analyst"
+    assert mock_client.event.call_count >= 2

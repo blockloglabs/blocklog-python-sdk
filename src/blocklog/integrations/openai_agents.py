@@ -4,7 +4,7 @@ import contextvars
 import inspect
 import time
 import uuid
-from collections.abc import Callable
+from collections.abc import AsyncIterator, Callable, Iterable, Iterator
 from datetime import datetime, timezone
 from typing import Any
 
@@ -227,8 +227,15 @@ class BlocklogOpenAIInstrumentation:
     # ---------- streaming ----------
 
     def _consume_sync_stream(
-        self, stream_obj, *, run_id, parent_run_id, start, token, event_prefix
-    ):
+        self,
+        stream_obj: Iterable[Any],
+        *,
+        run_id: uuid.UUID,
+        parent_run_id: uuid.UUID | None,
+        start: float,
+        token: contextvars.Token[uuid.UUID | None],
+        event_prefix: str,
+    ) -> Iterator[Any]:
         chunks: list[Any] = []
         try:
             for chunk in stream_obj:
@@ -252,8 +259,15 @@ class BlocklogOpenAIInstrumentation:
             )
 
     async def _consume_async_stream(
-        self, stream_obj, *, run_id, parent_run_id, start, token, event_prefix
-    ):
+        self,
+        stream_obj: AsyncIterator[Any],
+        *,
+        run_id: uuid.UUID,
+        parent_run_id: uuid.UUID | None,
+        start: float,
+        token: contextvars.Token[uuid.UUID | None],
+        event_prefix: str,
+    ) -> AsyncIterator[Any]:
         chunks: list[Any] = []
         try:
             async for chunk in stream_obj:

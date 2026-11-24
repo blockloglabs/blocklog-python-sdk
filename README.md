@@ -1,7 +1,6 @@
 <div align="center">
   <h1>Official Python SDK for Blocklog</h1>
-  <p><strong>Typed Python SDK for integrating Blocklog into AI applications with structured audit logging, execution tracing, and cryptographic verification.
-  </strong></p>
+  <p><strong>Trust Infrastructure for AI Agents — Verifiable Execution Evidence for Consequential AI Agent Actions.</strong></p>
 
   [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
   ![CI](https://github.com/blockloglabs/blocklog-python-sdk/actions/workflows/ci.yml/badge.svg)
@@ -12,14 +11,14 @@
 
 ---
 
-Blocklog Python SDK is the official Python client for Blocklog. It enables Python applications to record AI execution traces, manage decision records, verify audit integrity, and interact with Blocklog's APIs through a clean, typed, and developer-friendly interface.
+Blocklog Python SDK is the official Python client for Blocklog. It enables AI agent applications to capture consequential execution events, issue cryptographically verifiable execution receipts, and verify execution integrity independently without trusting the application or backend.
 
 ## Features
 
-- **Client & Transport**: Synchronous and asynchronous (`AsyncBlocklogClient`) support, connection pooling, exponential backoff retries, and background event batching.
-- **Observability**: Decorator-based tracing for agents (`@blocklog.agent`) and tools (`@blocklog.tool`).
-- **Governance**: Human-in-the-loop (HITL) approval workflows and incident management.
-- **Security & Compliance**: Ed25519 cryptographic payload signing, timeline verification, and automated SOC2/GDPR compliance reports.
+- **Verifiable Execution Evidence**: Capture consequential agent actions, issue authoritative cryptographic receipts, and export verifiable proof bundles (`CAPTURE → PROVE → VERIFY`).
+- **Cryptographic Verification**: Ed25519 asymmetric execution receipt signing, RFC 6962 Merkle tree proofs, and standalone offline receipt verification without calling back to the backend.
+- **Execution Governance**: Pre-flight authorization tokens, human-in-the-loop (HITL) approval gates, and deterministic token consumption.
+- **Audit Evidence**: Generate tamper-evident execution evidence to support SOC 2, ISO 27001, HIPAA, and regulatory compliance audits.
 - **Integrations**: Auto-instrumentation for LangChain, LangGraph, OpenAI, and LiteLLM.
 
 ---
@@ -54,28 +53,37 @@ poetry add blocklog
 
 ---
 
-## Quick Start
+## Quick Start: The Golden Path (Capture → Prove → Verify)
 
-The fastest way to get started is to initialize the client and record a single decision.
+Initialize the client, execute a consequential action with cryptographic authorization, issue a verifiable receipt, and verify it offline.
 
 ```python
 import os
 from blocklog import BlocklogClient
 
 # 1. Initialize the client
-client = BlocklogClient(api_key=os.environ.get("BLOCKLOG_API_KEY"))
+client = BlocklogClient(
+    api_key=os.environ.get("BLOCKLOG_API_KEY"),
+    base_url=os.environ.get("BLOCKLOG_BASE_URL", "http://localhost:8000/api/v1"),
+)
+trusted_key = os.environ["BLOCKLOG_RECEIPT_PUBLIC_KEY"]
 
-# 2. Record an AI decision
-response = client.decisions.create(
-    decision_type="BUY_ORDER",
-    asset="TSLA",
-    confidence=0.91,
-    inputs={"price": 412.50, "signals": ["momentum"]},
-    outputs={"order_id": "ord_123984"},
+# 2. Execute a consequential action (preflight auth -> execution -> outcome -> receipt)
+result = client.execute_consequential_action(
+    processor="financial.simulated.v1",
+    action_type="financial.payment.refund",
+    amount_minor=5_000,
+    destination="example-account",
+    public_key=trusted_key,
 )
 
-print(f"Decision recorded: {response.get('id')}")
+if receipt := result.get("receipt"):
+    print(f"Receipt {receipt['receipt_id']} verified offline: {result['verified']}")
+else:
+    print(f"Execution status: {result['status']}")
 ```
+
+Configure the receipt public key from a trusted source. Install `blocklog-verifier` to validate bundled transparency checkpoints and attestations from Python.
 
 For advanced tracing, Blocklog provides decorators (`@blocklog.agent`, `@blocklog.tool`) to automatically capture inputs and outputs within a shared execution context.
 

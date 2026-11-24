@@ -62,6 +62,19 @@ def test_retry_policy_default_values():
     assert policy.base_delay == 0.25
 
 
+def test_retry_policy_uses_first_attempt_even_when_retries_are_disabled():
+    assert RetryPolicy(max_retries=0).run(lambda: "response") == "response"
+
+
+def test_retry_policy_does_not_repeat_permanent_api_errors():
+    from blocklog.exceptions import AuthorizationError, map_http_error
+
+    request = MagicMock(side_effect=map_http_error(403, "Forbidden"))
+    with pytest.raises(AuthorizationError):
+        RetryPolicy().run(request)
+    request.assert_called_once_with()
+
+
 def test_retry_policy_backoff():
     """Test that backoff increases with attempts."""
     policy = RetryPolicy()
@@ -163,3 +176,17 @@ def test_sync_transport_request_with_requests_fallback(mock_requests):
     assert result == {"result": "success"}
 
     mock_session.request.assert_called_once()
+
+
+@patch("blocklog.transport.httpx_sync.httpx", None)
+@patch("blocklog.transport.httpx_sync.requests", None)
+def test_sync_transport_raises_clear_error_when_no_http_library_available():
+    """Verify missing both httpx and requests raises an actionable TransportError."""
+    from blocklog.exceptions import TransportError
+
+    with pytest.raises(TransportError, match="No HTTP transport available"):
+        SyncTransport(
+            base_url="https://api.test.com",
+            api_key="blk_test_key",
+            timeout=10.0,
+        )

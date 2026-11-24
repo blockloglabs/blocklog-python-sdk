@@ -17,6 +17,7 @@ Backend endpoints
 
 from __future__ import annotations
 
+import builtins
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -102,7 +103,7 @@ class ComplianceClient:
         self,
         report_id: str,
         *,
-        recipients: list[str] | None = None,
+        recipients: builtins.list[str] | None = None,
         recipient_email: str | None = None,
         expires_in: int | None = None,
         expires_in_days: int | None = None,

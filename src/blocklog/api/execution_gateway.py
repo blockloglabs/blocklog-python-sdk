@@ -15,6 +15,7 @@ Backend endpoints
 - POST /api/v1/execution/authorize
 - POST /api/v1/execution/verify
 - POST /api/v1/execution/consume
+- POST /api/v1/execution/executions/{execution_id}/outcome
 - GET  /api/v1/execution/policies
 - POST /api/v1/execution/policies
 - GET  /api/v1/execution/receipts/{receipt_id}
@@ -48,18 +49,29 @@ class ExecutionGatewayClient:
     ...     action_type="transfer",
     ...     amount_minor=500000,
     ...     currency="USD",
-    ...     execution_reference="tx_123"
+    ...     idempotency_key="order-123-v1",
+    ...     subject_reference="customer:123",
     ... )
     >>> print(result["outcome"]["risk_score"])  # e.g., 45
     >>> print(result["outcome"]["risk_level"])   # "MEDIUM"
-    >>> print(result["token"])                   # signed token string
 
-    >>> # Verify and consume a token
-    >>> result = client.execution_gateway.verify_and_consume(
+    >>> # Verify the authorization, then submit for asynchronous gateway dispatch
+    >>> verified = client.execution_gateway.verify(
     ...     token=result["token"],
-    ...     execution_reference="tx_123"
+    ...     processor="payment",
+    ...     action_type="transfer",
+    ...     amount_minor=500000,
+    ...     currency="USD",
+    ...     idempotency_key="order-123-v1",
+    ...     subject_reference="customer:123",
     ... )
-    >>> print(result["token_consumed"])  # True
+    >>> consumption = client.execution_gateway.consume(
+    ...     token=result["token"],
+    ...     processor="payment",
+    ...     action_type="transfer",
+    ... )
+    >>> execution = client.executions.get(consumption["execution_id"])
+    >>> print(execution.status)
 
     >>> # Get risk assessment
     >>> assessments = client.execution_gateway.list_risk_assessments(
@@ -83,11 +95,12 @@ class ExecutionGatewayClient:
         trace_id: str | None = None,
         session_id: str | None = None,
         workflow_id: str | None = None,
-        idempotency_key: str | None = None,
-        subject_reference: str | None = None,
         transaction_reference: str | None = None,
         context: dict[str, Any] | None = None,
         approval: dict[str, Any] | None = None,
+        *,
+        idempotency_key: str,
+        subject_reference: str,
     ) -> dict[str, Any]:
         """
         Authorize an execution through the gateway with policy evaluation.
@@ -114,9 +127,10 @@ class ExecutionGatewayClient:
         workflow_id:
             Optional workflow ID.
         idempotency_key:
-            Optional key for idempotent requests.
+            Caller-stable idempotency key (8-128 characters). Retries with the
+            same key return the original execution rather than creating a new one.
         subject_reference:
-            Optional subject reference.
+            Stable reference for the acting subject.
         transaction_reference:
             Optional transaction reference.
         context:
@@ -168,13 +182,22 @@ class ExecutionGatewayClient:
         # Remove None values
         payload = {k: v for k, v in payload.items() if v is not None}
 
-        return self._client.retry.run(
-            lambda: self._client.transport.request(
-                "POST", "/execution/authorize", json=payload
-            )
-        )
+        return self._client._post("/execution/authorize", json=payload)
 
-    def verify(self, token: str, enforce: bool = True) -> dict[str, Any]:
+    def verify(
+        self,
+        token: str,
+        processor: str,
+        action_type: str,
+        amount_minor: int,
+        currency: str,
+        idempotency_key: str,
+        subject_reference: str,
+        destination: str | None = None,
+        transaction_reference: str | None = None,
+        execution_reference: str | None = None,
+        enforce: bool = True,
+    ) -> dict[str, Any]:
         """
         Verify an execution token and return authorization status.
 
@@ -205,14 +228,21 @@ class ExecutionGatewayClient:
         """
         payload = {
             "token": token,
+            "processor": processor,
+            "action_type": action_type,
+            "amount_minor": amount_minor,
+            "currency": currency,
+            "idempotency_key": idempotency_key,
+            "subject_reference": subject_reference,
+            "destination": destination,
+            "transaction_reference": transaction_reference,
+            "execution_reference": execution_reference,
             "enforce": enforce,
         }
 
-        return self._client.retry.run(
-            lambda: self._client.transport.request(
-                "POST", "/execution/verify", json=payload
-            )
-        )
+        payload = {k: v for k, v in payload.items() if v is not None}
+
+        return self._client._post("/execution/verify", json=payload)
 
     # ── Consumption (PHASE 3) ────────────────────────────────────────────────
 
@@ -281,10 +311,37 @@ class ExecutionGatewayClient:
         # Remove None values
         payload = {k: v for k, v in payload.items() if v is not None}
 
-        return self._client.retry.run(
-            lambda: self._client.transport.request(
-                "POST", "/execution/consume", json=payload
-            )
+        return self._client._post("/execution/consume", json=payload)
+
+    def record_outcome(
+        self,
+        execution_id: str,
+        status: str,
+        *,
+        output: dict[str, Any] | list[Any] | None = None,
+        error: dict[str, Any] | list[Any] | str | None = None,
+        output_hash: str | None = None,
+        outcome_source: str = "TENANT_REPORTED",
+        evidence_refs: list[str] | None = None,
+        issue_receipt: bool = True,
+    ) -> dict[str, Any]:
+        """Record a tenant assertion for an eligible legacy execution.
+
+        Gateway-managed dispatches accept outcomes from their worker.
+        """
+        payload = {
+            "status": status,
+            "output": output,
+            "error": error,
+            "output_hash": output_hash,
+            "outcome_source": outcome_source,
+            "evidence_refs": evidence_refs or [],
+            "issue_receipt": issue_receipt,
+        }
+        payload = {k: v for k, v in payload.items() if v is not None}
+
+        return self._client._post(
+            f"/execution/executions/{execution_id}/outcome", json=payload
         )
 
     # ── Risk Assessment (PHASE 2) ────────────────────────────────────────────
@@ -366,13 +423,7 @@ class ExecutionGatewayClient:
         # Remove None values
         payload = {k: v for k, v in payload.items() if v is not None}
 
-        # Risk calculation is handled server-side in gateway
-        # This method can be used to verify risk logic matches expectations
-        return self._client.retry.run(
-            lambda: self._client.transport.request(
-                "POST", "/execution/simulations", json=payload
-            )
-        )
+        return self._client._post("/execution/risk", json=payload)
 
     # ── Policy Management ────────────────────────────────────────────────────
 

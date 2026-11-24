@@ -312,35 +312,28 @@ class DecisionContext:
             raise BlocklogCommitError(f"Decision commit failed: {exc}") from exc
 
     def _persist(self) -> None:
-        """Patch the decision record with inputs, outputs, tags, and approval state.
+        """Record the decision's final state as an append-only event.
 
-        Called at the end of the ``with`` block (both clean exit and error)
-        so that data recorded during execution is written back to the
-        decision row, not just emitted as events.
-
-        This is a best-effort call: failures are logged as warnings rather
-        than raised, so they never mask the original exception in the error
-        path.
+        Backend decisions are immutable once created (``POST /decisions``);
+        there is no ``PATCH /decisions/{id}`` endpoint. Instead, lifecycle
+        updates are recorded on the decision's event timeline via
+        ``POST /logs`` with ``decision_id``.
         """
         if self.id is None:
-            # Commit already failed; nothing to patch.
+            # Commit already failed; nothing to persist.
             logger.debug("_persist skipped: no decision ID (commit failed)")
             return
-        try:
-            from blocklog._global import get_client
-
-            client = get_client()
-            client.decisions.update(
-                self.id,
-                inputs=self._inputs,
-                outputs=self._outputs,
-                tags=self._tags,
-                approval_requested=self._approval_requested,
-                status=self.status,
-            )
-            logger.debug("Decision persist succeeded: id=%s", self.id)
-        except Exception as exc:  # noqa: BLE001
-            logger.warning("blocklog: Decision persist failed: %s", exc)
+        self._send_event(
+            "DECISION_STATE_RECORDED",
+            {
+                "inputs": self._inputs,
+                "outputs": self._outputs,
+                "tags": self._tags,
+                "approval_requested": self._approval_requested,
+                "status": self.status,
+            },
+        )
+        logger.debug("Decision persist succeeded: id=%s", self.id)
 
     def _detect_issues(self) -> None:
         """Detect potential issues with the decision context state and record them."""

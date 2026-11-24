@@ -40,6 +40,9 @@ class Team(BaseModel):
     custom_webhook_headers: dict[str, str] = Field(default_factory=dict)
     team_metadata: dict = Field(default_factory=dict)
     current_user_is_owner: bool = False
+    # Plan restriction fields
+    plan_restricted_at: datetime | str | None = None
+    plan_restricted_reason: str | None = None
 
 
 class TeamMember(BaseModel):

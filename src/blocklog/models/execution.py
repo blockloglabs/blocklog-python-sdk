@@ -22,7 +22,7 @@ class Execution(BaseModel):
     timeout_at: datetime | None = None
     context: dict[str, Any] | None = None
     output: dict[str, Any] | None = None
-    error: str | None = None
+    error: dict[str, Any] | str | None = None
 
 
 class ExecutionStep(BaseModel):

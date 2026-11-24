@@ -19,6 +19,7 @@ Backend endpoints
 
 from __future__ import annotations
 
+import builtins
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -151,7 +152,7 @@ class DecisionsClient:
             )
         )
 
-    def timeline(self, decision_id: str) -> list[dict[str, Any]]:
+    def timeline(self, decision_id: str) -> builtins.list[dict[str, Any]]:
         """Return the chronological event timeline for a decision.
 
         Parameters

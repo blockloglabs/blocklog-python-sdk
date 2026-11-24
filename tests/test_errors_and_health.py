@@ -240,3 +240,49 @@ def test_debug_logging(caplog):
             assert any("Decision commit succeeded" in msg for msg in messages)
             assert any("Decision context exit" in msg for msg in messages)
             assert any("Event send" in msg for msg in messages)
+
+
+def test_receipt_verifier_fails_closed_without_ed25519_backend():
+    """Missing crypto support must never be reported as a valid signature."""
+    from blocklog.api.receipt_verifier import ReceiptVerifier
+
+    verifier = ReceiptVerifier(public_key="00" * 32)
+    result = verifier.verify_signature({"receipt_id": "r", "signature": "AA=="})
+
+    assert result.successful is False
+    assert result.errors
+
+
+def test_decision_context_persist_records_state_event():
+    """Verify DecisionContext._persist records final state via append-only event log."""
+    from blocklog._global import set_client
+    from blocklog.client import BlocklogClient
+    from blocklog.config import BlocklogConfig
+    from blocklog.managers.decision import decision
+
+    client = BlocklogClient(BlocklogConfig(api_key="blk_test"))
+    client.decisions.create = MagicMock(return_value={"id": "dec_persist_1"})
+    client.event = MagicMock(return_value=MagicMock())
+    set_client(client)
+    try:
+        with decision(type="APPROVE", asset="order_1", confidence=0.95) as d:
+            d.record_input(amount=100)
+            d.record_output(approved=True)
+            d.tag("low-risk")
+    finally:
+        set_client(None)
+
+    emitted_types = [call.args[0] for call in client.event.call_args_list]
+    assert "DECISION_INPUT" in emitted_types
+    assert "DECISION_OUTPUT" in emitted_types
+    assert "DECISION_STATE_RECORDED" in emitted_types
+    assert "DECISION_COMPLETE" in emitted_types
+    state_call = next(
+        call
+        for call in client.event.call_args_list
+        if call.args[0] == "DECISION_STATE_RECORDED"
+    )
+    payload = state_call.kwargs["payload"]
+    assert payload["decision_id"] == "dec_persist_1"
+    assert payload["tags"] == ["low-risk"]
+    assert payload["status"] == "complete"

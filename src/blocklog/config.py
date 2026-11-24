@@ -22,6 +22,12 @@ class BlocklogConfig(BaseModel):
             getenv("BLOCKLOG_SDK_SIGNING_KEY") or getenv("BLOCKLOG_SIGNING_KEY") or ""
         )
     )
+    signing_algorithm: str = Field(
+        default_factory=lambda: getenv("BLOCKLOG_SIGNING_ALG", "ed25519")
+    )
+    key_id: str | None = Field(
+        default_factory=lambda: getenv("BLOCKLOG_KEY_ID") or None
+    )
 
     timeout: float = Field(
         default_factory=lambda: float(getenv("BLOCKLOG_TIMEOUT", "10"))

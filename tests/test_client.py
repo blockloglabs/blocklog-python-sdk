@@ -136,7 +136,8 @@ def test_client_serialization():
 
 def test_client_serialization_with_signing():
     """Test that event serialization includes signature when signing_key is set."""
-    config = BlocklogConfig(api_key="blk_test", signing_key="test_signing_key")
+    valid_ed25519_key = "a1" * 32
+    config = BlocklogConfig(api_key="blk_test", signing_key=valid_ed25519_key)
     client = BlocklogClient(config)
 
     event = client._build_event(
@@ -147,6 +148,7 @@ def test_client_serialization_with_signing():
 
     assert "log_signature" in serialized
     assert serialized["log_signature"] is not None
+    assert len(serialized["log_signature"]) == 128  # 64 bytes Ed25519 hex signature
 
 
 def test_client_instrumentation_methods():
@@ -184,3 +186,32 @@ def test_client_instrumentation_methods():
     assert hasattr(result, "async_log_success_event")
     assert hasattr(result, "log_failure_event")
     assert hasattr(result, "async_log_failure_event")
+
+
+def test_async_client_is_independent_of_sync_client():
+    """Verify AsyncBlocklogClient uses AsyncTransport and does not inherit sync BlocklogClient."""
+    import asyncio
+    from unittest.mock import AsyncMock
+
+    from blocklog.async_client import AsyncBlocklogClient
+    from blocklog.client import BlocklogClient
+    from blocklog.transport.httpx_async import AsyncTransport
+
+    assert not issubclass(AsyncBlocklogClient, BlocklogClient)
+
+    async def _run():
+        async with AsyncBlocklogClient(api_key="blk_async_test") as client:
+            assert isinstance(client.transport, AsyncTransport)
+            client.transport.request = AsyncMock(
+                return_value={
+                    "status": "accepted",
+                    "log_id": "log_async_1",
+                    "company_id": "comp_1",
+                    "event_type": "ASYNC_TEST",
+                    "source": "python-sdk",
+                }
+            )
+            res = await client.event("ASYNC_TEST", {"ok": True})
+            assert res.log_id == "log_async_1"
+
+    asyncio.run(_run())
