@@ -1,3 +1,26 @@
+# Blocklog Python SDK — Run AI agents in production
+
+Integrate existing agents with Blocklog execution telemetry, controls and evidence workflows. The project is under active development; validate the backend contract and deployment readiness before consequential use.
+
+## First integration: record an agent event
+
+Install with `pip install blocklog`. Configure an accessible Blocklog deployment using `BLOCKLOG_BASE_URL` (ending in `/api/v1`) and `BLOCKLOG_API_KEY` with an authorised workspace credential.
+
+```python
+from blocklog import BlocklogClient
+
+client = BlocklogClient.from_env()
+result = client.record_event(
+    "agent.execution.completed",
+    {"agent": "support-assistant", "status": "completed"},
+)
+print(result)
+```
+
+This example records a reported event; it does not authorize an external action or independently prove that an external outcome occurred. The API calls below require a configured deployment. See [Blocklog documentation](https://github.com/blockloglabs/blocklog-docs) for integration context.
+
+---
+
 <div align="center">
   <h1>Official Python SDK for Blocklog</h1>
   <p><strong>Trust Infrastructure for AI Agents — Verifiable Execution Evidence for Consequential AI Agent Actions.</strong></p>
