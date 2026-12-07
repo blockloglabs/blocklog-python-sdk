@@ -4,6 +4,8 @@ Executions API Module
 Provides high-level interface for managing agent executions with full lifecycle tracking.
 """
 
+from __future__ import annotations
+
 import builtins
 from datetime import datetime
 from typing import Any
