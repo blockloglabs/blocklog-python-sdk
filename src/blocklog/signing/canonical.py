@@ -1,8 +1,8 @@
 """
 blocklog.signing.canonical
 ~~~~~~~~~~~~~~~~~~~~~~~~~~
-Canonical JSON encoding and hashing according to the Blocklog protocol specification.
-Zero external dependencies, RFC 8785 and Unicode NFC conformant.
+Canonical JSON encoding and hashing according to the Blocklog protocol
+specification. Uses Unicode NFC and Python's JSON number serialization.
 """
 
 from __future__ import annotations

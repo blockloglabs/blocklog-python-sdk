@@ -3,7 +3,8 @@ blocklog.decorators.tool
 ~~~~~~~~~~~~~~~~~~~~~~~~
 The ``@tool`` decorator — wraps a function so every call is recorded as a
 ``TOOL_CALL`` event, capturing inputs, outputs, duration, and errors.
-Can also execute consequential actions with authoritative receipts via ``consequential=True``.
+Consequential local callbacks fail closed. Submit protected actions directly
+with client.execute_consequential_action and a trusted worker adapter.
 
 The decorator inherits the parent ``@agent`` trace context automatically.
 
@@ -15,10 +16,6 @@ Usage::
     def fetch_price(ticker: str) -> float:
         return market_api.get_price(ticker)
 
-    # Consequential action with cryptographic receipt:
-    @blocklog.tool(consequential=True, processor="financial.simulated.v1", action_type="financial.payment.refund")
-    def process_refund(order_id: str, amount_minor: int) -> dict:
-        return {"refund_id": "ref_123", "status": "processed"}
 """
 
 from __future__ import annotations
@@ -54,7 +51,9 @@ def tool(
     - Return value
     - Duration in milliseconds
     - Any exception raised
-    - Cryptographic execution receipts when ``consequential=True``
+
+    Consequential callbacks fail closed. Submit the action to the worker
+    using the client without a local callback.
 
     Inherits the trace/session context set by the surrounding ``@agent``.
     """

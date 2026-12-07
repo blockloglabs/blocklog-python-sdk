@@ -393,16 +393,18 @@ class BlocklogClient(_BaseBlocklogClient):
         verify_receipt: bool = True,
         public_key: str | None = None,
     ) -> dict[str, Any]:
-        """Execute a consequential agent action through the Blocklog verification gateway.
+        """Submit once to the gateway. Poll the execution for the worker outcome.
 
-        Full lifecycle:
-        1. Authorize: evaluates policies and risk, issues single-use execution token.
-        2. Verify & Consume: atomically marks single-use token as consumed.
-        3. Dispatch: executes caller action function (or simulated adapter).
-        4. Record Outcome: records the execution output and output hashes.
-        5. Issue Receipt: generates the authoritative, Ed25519-signed execution receipt.
-        6. Verify Receipt (optional): independently verifies the receipt artifact offline.
+        Local callbacks conflict with durable dispatch. Receipt verification is
+        a separate operation once an eligible terminal outcome exists.
         """
+        if action_fn is not None:
+            from blocklog.exceptions import AuthorizationError
+
+            raise AuthorizationError(
+                "Local callbacks are disabled. Configure a trusted worker adapter "
+                "and submit without action_fn."
+            )
         import uuid as _uuid
 
         idem_key = idempotency_key or f"blk_act_{_uuid.uuid4().hex}"
@@ -470,60 +472,17 @@ class BlocklogClient(_BaseBlocklogClient):
                 "consumption": consumed,
             }
 
-        # 4. Dispatch action
-        action_output: dict[str, Any] = {}
-        action_error = None
-        status = "SUCCEEDED"
-
-        if action_fn is not None:
-            try:
-                action_output = action_fn() or {}
-            # Intentional exception boundary: user action callbacks may raise any
-            # exception, which must be captured to record a FAILED execution outcome.
-            except Exception as exc:  # noqa: BLE001
-                status = "FAILED"
-                action_error = {"message": str(exc), "type": type(exc).__name__}
-        else:
-            action_output = {
-                "dispatched": True,
-                "adapter": processor,
-                "action": action_type,
-                "amount_minor": amount_minor,
-                "currency": currency,
-                "destination": destination,
-                "reference": f"sim_tx_{_uuid.uuid4().hex[:12]}",
-            }
-
-        # 5. Record outcome & retrieve authoritative receipt
-        outcome = self.execution_gateway.record_outcome(
-            execution_id=exec_id,
-            status=status,
-            output=action_output if status == "SUCCEEDED" else None,
-            error=action_error if status == "FAILED" else None,
-            outcome_source="TENANT_REPORTED",
-            issue_receipt=True,
-        )
-
-        receipt = outcome.get("receipt")
-        verification_result = None
-        if verify_receipt and receipt:
-            verification_result = self.verify_receipt(receipt, public_key=public_key)
-
         return {
-            "executed": status == "SUCCEEDED",
-            "status": status,
+            "executed": False,
+            "status": "SUBMITTED",
             "execution_id": exec_id,
-            "output": action_output,
+            "output": None,
             "token_consumed": True,
             "consumption": consumed,
-            "receipt": receipt,
-            "receipt_id": receipt.get("receipt_id")
-            if isinstance(receipt, dict)
-            else None,
-            "verified": verification_result.successful if verification_result else None,
-            "verification": verification_result.to_dict()
-            if verification_result
-            else None,
+            "receipt": None,
+            "receipt_id": None,
+            "verified": None,
+            "verification": None,
         }
 
     def verify_receipt(

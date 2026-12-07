@@ -28,7 +28,7 @@ Quick start::
         subject_reference="agent:refund-assistant",
         context={"order_id": "ord_987", "reason": "damaged_goods"},
     )
-    print(f"Receipt ID: {outcome['receipt_id']}, Verified: {outcome['verified']}")
+    print(outcome["status"], outcome.get("execution_id"))
 """
 
 from __future__ import annotations

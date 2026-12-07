@@ -53,37 +53,25 @@ poetry add blocklog
 
 ---
 
-## Quick Start: The Golden Path (Capture → Prove → Verify)
+## Submit a protected action
 
-Initialize the client, execute a consequential action with cryptographic authorization, issue a verifiable receipt, and verify it offline.
+Set `BLOCKLOG_BASE_URL` ending in `/api/v1` and an agent-bound `BLOCKLOG_API_KEY`. Use a Control-enabled workspace with a matching policy and a trusted adapter for the named processor. Replace these example identifiers with the configured action.
 
 ```python
-import os
 from blocklog import BlocklogClient
 
-# 1. Initialize the client
-client = BlocklogClient(
-    api_key=os.environ.get("BLOCKLOG_API_KEY"),
-    base_url=os.environ.get("BLOCKLOG_BASE_URL", "http://localhost:8000/api/v1"),
-)
-trusted_key = os.environ["BLOCKLOG_RECEIPT_PUBLIC_KEY"]
-
-# 2. Execute a consequential action (preflight auth -> execution -> outcome -> receipt)
+client = BlocklogClient.from_env()
 result = client.execute_consequential_action(
-    processor="financial.simulated.v1",
-    action_type="financial.payment.refund",
-    amount_minor=5_000,
-    destination="example-account",
-    public_key=trusted_key,
+    processor="internal-support", action_type="access.request",
+    subject_reference="ticket-42", destination="reporting",
+    idempotency_key="ticket-42-access-v1",
 )
-
-if receipt := result.get("receipt"):
-    print(f"Receipt {receipt['receipt_id']} verified offline: {result['verified']}")
-else:
-    print(f"Execution status: {result['status']}")
+print(result["status"], result.get("execution_id"))
+if result["status"] == "SUBMITTED":
+    print(client.executions.get(result["execution_id"]).status)
 ```
 
-Configure the receipt public key from a trusted source. Install `blocklog-verifier` to validate bundled transparency checkpoints and attestations from Python.
+Consumption queues a worker action. Local callbacks and consequential tool decorators fail closed to prevent duplicate effects. Migrate the provider call to a trusted adapter. Check the execution before retrying. Use a permitted operator credential to issue and export an eligible terminal receipt. Verify it separately with independently pinned keys and the standalone verifier.
 
 For advanced tracing, Blocklog provides decorators (`@blocklog.agent`, `@blocklog.tool`) to automatically capture inputs and outputs within a shared execution context.
 

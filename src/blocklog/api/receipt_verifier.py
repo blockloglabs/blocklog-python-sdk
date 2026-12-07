@@ -37,6 +37,19 @@ _ATTACHED_FIELDS = {
 }
 
 
+def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    obj: dict[str, Any] = {}
+    for key, value in pairs:
+        if key in obj:
+            raise ValueError(f"Duplicate JSON key: {key!r}")
+        obj[key] = value
+    return obj
+
+
+def _reject_json_constant(value: str) -> None:
+    raise ValueError(f"Invalid JSON constant: {value}")
+
+
 def _signed_payload(receipt: dict[str, Any]) -> dict[str, Any]:
     payload = copy.deepcopy(
         {
@@ -469,10 +482,17 @@ class ReceiptVerifier:
 
     def verify_receipt_json(self, receipt_json: str, **kwargs) -> VerificationResult:
         try:
-            data = json.loads(receipt_json)
-            artifact = data.get("receipt", data) if isinstance(data, dict) else data
-            return self.verify_receipt(artifact, **kwargs)
-        except (TypeError, ValueError) as exc:
+            data = json.loads(
+                receipt_json,
+                object_pairs_hook=_unique_object,
+                parse_constant=_reject_json_constant,
+            )
+            if isinstance(data, dict) and ("bundle_version" in data or "receipt" in data):
+                if data.get("bundle_version") != "blocklog-receipt-bundle/1.0":
+                    return VerificationResult().add_error("Unsupported receipt bundle version")
+                data = data.get("receipt")
+            return self.verify_receipt(data, **kwargs)
+        except (TypeError, ValueError, RecursionError) as exc:
             return VerificationResult().add_error(f"Invalid JSON: {exc}")
 
 

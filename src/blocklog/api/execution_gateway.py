@@ -257,8 +257,8 @@ class ExecutionGatewayClient:
         """
         Consume an execution token - enforces one-time usage.
 
-        Tokens can only be consumed once. Subsequent consumption attempts
-        return a 409 Conflict error.
+        First consumption queues backend dispatch. A replay can return
+        newly_consumed=False. Reconcile the original execution.
 
         Parameters
         ----------

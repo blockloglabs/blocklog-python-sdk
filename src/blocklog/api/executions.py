@@ -7,6 +7,7 @@ Provides high-level interface for managing agent executions with full lifecycle 
 import builtins
 from datetime import datetime
 from typing import Any
+from urllib.parse import quote
 
 from blocklog.models.execution import Execution, ExecutionStep
 
@@ -33,6 +34,9 @@ class ExecutionsAPI:
         action_type: str | None = None,
         target_resource: str | None = None,
         adapter_id: str | None = None,
+        *,
+        agent_key: str | None = None,
+        environment: str | None = None,
     ) -> Execution:
         """
         Create a new execution record.
@@ -59,13 +63,15 @@ class ExecutionsAPI:
                 "execution_id": execution_id,
                 "agent_id": agent_id,
                 "agent_version": agent_version,
+                **({"agent_key": agent_key} if agent_key is not None else {}),
+                **({"environment": environment} if environment is not None else {}),
                 "principal_id": principal_id,
                 "principal_type": principal_type,
                 "authority_chain": authority_chain,
                 "policy_id": policy_id,
                 "policy_version": policy_version,
-                "context": context,
-                "context_provenance": context_provenance,
+                "context": context or {},
+                "context_provenance": context_provenance or {},
                 "timeout_at": timeout_at.isoformat() if timeout_at else None,
                 "action_type": action_type,
                 "target_resource": target_resource,
@@ -120,6 +126,8 @@ class ExecutionsAPI:
         execution_id: str,
         new_status: str,
         completed_at: datetime | None = None,
+        *,
+        retry_count: int | None = None,
     ) -> Execution:
         """
         Update execution status.
@@ -133,6 +141,8 @@ class ExecutionsAPI:
             Execution: Updated execution record
         """
         json_data = {"new_status": new_status}
+        if retry_count is not None:
+            json_data["retry_count"] = retry_count
         if completed_at:
             json_data["completed_at"] = completed_at.isoformat()
 
@@ -190,13 +200,13 @@ class ExecutionsAPI:
             "step_type": step_type,
             "action": action,
             "input_hash": input_hash,
-            "input_metadata": input_metadata,
+            "input_metadata": input_metadata or {},
             "output_hash": output_hash,
-            "output_metadata": output_metadata,
+            "output_metadata": output_metadata or {},
             "status": status,
             "error_message": error_message,
             "error_code": error_code,
-            "evidence_path": evidence_path,
+            "evidence_path": evidence_path or {},
             "signature": signature,
         }
 
@@ -226,3 +236,43 @@ class ExecutionsAPI:
         """
         response = self._client._get(f"/executions/{execution_id}/steps")
         return [ExecutionStep(**s) for s in response.get("steps", [])]
+
+
+    def record_model_usage(
+        self, execution_id: str, *, call_id: str, occurred_at: datetime, provider: str, model: str,
+        input_tokens: int | None = None, output_tokens: int | None = None, cached_tokens: int | None = None,
+        reasoning_tokens: int | None = None, actual_microusd: int | None = None,
+    ) -> dict[str, Any]:
+        """Record one model call. Reuse the call ID and timestamp on retries."""
+        if occurred_at.utcoffset() is None:
+            raise ValueError("occurred_at must include a timezone")
+        return self._client._post(f"/executions/{quote(execution_id, safe='')}/usage", json={
+            "call_id": call_id, "occurred_at": occurred_at.isoformat(), "provider": provider, "model": model,
+            "input_tokens": input_tokens, "output_tokens": output_tokens, "cached_tokens": cached_tokens,
+            "reasoning_tokens": reasoning_tokens, "actual_microusd": actual_microusd,
+        })
+
+
+    def evaluations(self, execution_id: str) -> list[dict[str, Any]]:
+        """Read up to 50 recent evaluation jobs and their signed results."""
+        return self._client._get(f"/executions/{quote(execution_id, safe='')}/evaluations")
+
+    def runtime_status(self, execution_id: str) -> dict[str, Any]:
+        """Read a stop signal before starting work or between cancellable operations."""
+        return self._client._get(f"/executions/{quote(execution_id, safe='')}/runtime")
+
+    def runtime_checkpoint(
+        self, execution_id: str, *, operation_id: str, tool: str, destination: str | None = None,
+        retry: bool = False, reserve_tokens: int | None = None, reserve_microusd: int | None = None,
+        reserve_resource_units: int | None = None,
+    ) -> dict[str, Any]:
+        """Reserve a tool step before running it. Act only upon an allowed response."""
+        return self._client._post(f"/executions/{quote(execution_id, safe='')}/runtime/checkpoints", json={
+            "operation_id": operation_id, "tool": tool, "destination": destination, "retry": retry,
+            "reserve_tokens": reserve_tokens, "reserve_microusd": reserve_microusd,
+            "reserve_resource_units": reserve_resource_units,
+        })
+
+    def request_stop(self, execution_id: str, *, reason: str) -> dict[str, Any]:
+        """Request cooperative stop or cancel a gateway operation before handoff."""
+        return self._client._post(f"/executions/{quote(execution_id, safe='')}/runtime/cancel", json={"reason": reason})

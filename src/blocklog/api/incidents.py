@@ -268,6 +268,12 @@ class IncidentsClient:
             )
         )
 
+    def timeline(self, incident_id: str) -> list[dict[str, Any]]:
+        return self._client._get(f"/incidents/{incident_id}/timeline")
+
+    def evidence(self, incident_id: str) -> dict[str, Any]:
+        return self._client._get(f"/incidents/{incident_id}/evidence")
+
     def report(self, incident_id: str) -> dict[str, Any]:
         """Generate the investigation report for an incident."""
         return self._client.retry.run(

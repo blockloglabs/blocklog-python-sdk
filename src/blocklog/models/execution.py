@@ -13,6 +13,7 @@ class Execution(BaseModel):
     internal_id: str | None = None
     agent_id: str | None = None
     agent_version: str | None = None
+    environment: str | None = None
     principal_id: str | None = None
     principal_type: str | None = None
     status: str | None = None

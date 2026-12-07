@@ -12,6 +12,9 @@ Validates:
 """
 
 import base64
+import json
+import os
+from pathlib import Path
 
 import pytest
 from cryptography.hazmat.primitives import serialization
@@ -175,6 +178,24 @@ def test_canonical_json_determinism_and_nfc():
     str_decomposed = {"name": "\u0065\u0301l\u00e8ve"}
 
     assert canonical_encode(str_composed) == canonical_encode(str_decomposed)
+
+
+def test_workspace_canonical_vectors():
+    path = os.environ.get("BLOCKLOG_CONFORMANCE_VECTORS")
+    if not path:
+        pytest.skip("set BLOCKLOG_CONFORMANCE_VECTORS to run workspace vectors")
+    vectors = json.loads(Path(path).read_text(encoding="utf-8"))
+    for vector in vectors:
+        if vector["id"] == "malformed-json":
+            with pytest.raises(json.JSONDecodeError):
+                json.loads(vector["json"])
+            continue
+        payload = json.loads(vector["json"])
+        if vector["expected"] is None:
+            with pytest.raises(ValueError, match="duplicate keys"):
+                canonical_encode(payload)
+        else:
+            assert canonical_encode(payload).decode("utf-8") == vector["expected"], vector["id"]
 
 
 def test_hmac_sha256_strict_separation():
