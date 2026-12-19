@@ -1,0 +1,63 @@
+[
+ {
+  "id": "nfc-nesting-and-key-order",
+  "json": "{\"z\":\"e\\u0301\",\"b\":[true,false,null,{\"y\":-4,\"a\":0}],\"a\":{}}",
+  "expected": "{\"a\":{},\"b\":[true,false,null,{\"a\":0,\"y\":-4}],\"z\":\"é\"}"
+ },
+ {
+  "id": "utf8-order-instead-of-utf16",
+  "json": "{\"😀\":1,\"\":2}",
+  "expected": "{\"\":2,\"😀\":1}"
+ },
+ {
+  "id": "control-escapes",
+  "json": "{\"<test>\":\"&<\\t\\n\\u0000\\u0001>\"}",
+  "expected": "{\"<test>\":\"&<\\t\\n\\u0000\\u0001>\"}"
+ },
+ {
+  "id": "nfc-collision",
+  "json": "{\"é\":1,\"e\\u0301\":2}",
+  "expected": null
+ },
+ {
+  "id": "float-representation",
+  "json": "[1.0,-0.0,1e-7,1e+20]",
+  "expected": "[1.0,-0.0,1e-07,1e+20]"
+ },
+ {
+  "id": "float-zero-and-sign",
+  "json": "[0.0,-0.0,0,-0,-2.5]",
+  "expected": "[0.0,-0.0,0,0,-2.5]"
+ },
+ {
+  "id": "float-exponent-boundaries",
+  "json": "[1e15,1e16,123456789012345678.0,0.0001,0.00001,1E5,2.5e-5]",
+  "expected": "[1000000000000000.0,1e+16,1.2345678901234568e+17,0.0001,1e-05,100000.0,2.5e-05]"
+ },
+ {
+  "id": "float-shortest-roundtrip",
+  "json": "[0.1,0.2,123.456,1.5e300,5e-324,1.7976931348623157e308,-1.25e-10]",
+  "expected": "[0.1,0.2,123.456,1.5e+300,5e-324,1.7976931348623157e+308,-1.25e-10]"
+ },
+ {
+  "id": "integers-preserved",
+  "json": "[9007199254740993,18446744073709551615,-9223372036854775808,42]",
+  "expected": "[9007199254740993,18446744073709551615,-9223372036854775808,42]"
+ },
+ {
+  "id": "big-integer",
+  "json": "[123456789012345678901234567890]",
+  "expected": "[123456789012345678901234567890]",
+  "requires_lossless_integers": true
+ },
+ {
+  "id": "float-overflow-rejected",
+  "json": "[1e400]",
+  "expected": null
+ },
+ {
+  "id": "numbers-in-objects",
+  "json": "{\"amount_minor\":1999,\"ratio\":0.75,\"score\":1.0,\"nested\":{\"t\":1e-9}}",
+  "expected": "{\"amount_minor\":1999,\"nested\":{\"t\":1e-09},\"ratio\":0.75,\"score\":1.0}"
+ }
+]
