@@ -11,7 +11,7 @@ def test_config_default_values():
     with patch.dict(os.environ, {}, clear=True):
         config = BlocklogConfig()
 
-        assert config.base_url == "https://blocklogsecurity.com/api/v1"
+        assert config.base_url == "https://api.blocklogsecurity.com/api/v1"
         assert config.api_key == ""
         assert config.access_token == ""
         assert config.signing_key == ""

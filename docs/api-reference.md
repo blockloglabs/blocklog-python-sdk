@@ -6,7 +6,7 @@
 | Variable | Required | Default | Description |
 |---|---|---|---|
 | `BLOCKLOG_API_KEY` | Yes | — | Your Blocklog API key |
-| `BLOCKLOG_BASE_URL` | No | `https://blocklogsecurity.com/api/v1` | API endpoint |
+| `BLOCKLOG_BASE_URL` | No | `https://api.blocklogsecurity.com/api/v1` | API endpoint |
 | `BLOCKLOG_SDK_SIGNING_KEY` | No | `""` | HMAC-SHA256 signing key |
 | `BLOCKLOG_TIMEOUT` | No | `10` | Request timeout in seconds |
 | `BLOCKLOG_MAX_RETRIES` | No | `3` | Retry attempts on failure |

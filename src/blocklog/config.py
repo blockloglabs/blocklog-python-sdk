@@ -8,7 +8,7 @@ class BlocklogConfig(BaseModel):
         default_factory=lambda: (
             getenv("BLOCKLOG_BASE_URL")
             or getenv("BACKEND_URL")
-            or "https://blocklogsecurity.com/api/v1"
+            or "https://api.blocklogsecurity.com/api/v1"
         )
     )
     api_key: str = Field(

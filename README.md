@@ -215,7 +215,7 @@ You can customize the SDK's behavior using the `BlocklogConfig` object or via en
 | Environment Variable | Description | Default |
 |----------------------|-------------|---------|
 | `BLOCKLOG_API_KEY` | Your Blocklog API key | `""` |
-| `BLOCKLOG_BASE_URL` | API base URL | `https://blocklogsecurity.com/api/v1` |
+| `BLOCKLOG_BASE_URL` | API base URL | `https://api.blocklogsecurity.com/api/v1` |
 | `BLOCKLOG_TIMEOUT` | Request timeout in seconds | `10` |
 | `BLOCKLOG_MAX_RETRIES` | Max exponential backoff retries | `3` |
 | `BLOCKLOG_BATCH_SIZE` | Telemetry event batch size | `100` |
