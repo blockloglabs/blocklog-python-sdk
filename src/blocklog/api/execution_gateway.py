@@ -27,7 +27,101 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
+    from blocklog.async_client import AsyncBlocklogClient
     from blocklog.client import BlocklogClient
+
+
+def _authorize_payload(
+    processor: str,
+    action_type: str,
+    amount_minor: int = 0,
+    currency: str = "USD",
+    destination: str | None = None,
+    trace_id: str | None = None,
+    session_id: str | None = None,
+    workflow_id: str | None = None,
+    transaction_reference: str | None = None,
+    context: dict[str, Any] | None = None,
+    approval: dict[str, Any] | None = None,
+    *,
+    idempotency_key: str,
+    subject_reference: str,
+    approval_id: str | None = None,
+) -> dict[str, Any]:
+    payload = {
+        "processor": processor,
+        "action_type": action_type,
+        "amount_minor": amount_minor,
+        "currency": currency,
+        "destination": destination,
+        "trace_id": trace_id,
+        "session_id": session_id,
+        "workflow_id": workflow_id,
+        "idempotency_key": idempotency_key,
+        "subject_reference": subject_reference,
+        "transaction_reference": transaction_reference,
+        "context": context,
+        "approval": approval,
+        "approval_id": approval_id,
+    }
+
+    # Remove None values
+    payload = {k: v for k, v in payload.items() if v is not None}
+
+    return payload
+
+
+def _verify_payload(
+    token: str,
+    processor: str,
+    action_type: str,
+    amount_minor: int,
+    currency: str,
+    idempotency_key: str,
+    subject_reference: str,
+    destination: str | None = None,
+    transaction_reference: str | None = None,
+    execution_reference: str | None = None,
+    enforce: bool = True,
+) -> dict[str, Any]:
+    payload = {
+        "token": token,
+        "processor": processor,
+        "action_type": action_type,
+        "amount_minor": amount_minor,
+        "currency": currency,
+        "idempotency_key": idempotency_key,
+        "subject_reference": subject_reference,
+        "destination": destination,
+        "transaction_reference": transaction_reference,
+        "execution_reference": execution_reference,
+        "enforce": enforce,
+    }
+
+    payload = {k: v for k, v in payload.items() if v is not None}
+
+    return payload
+
+
+def _consume_payload(
+    token: str,
+    processor: str,
+    action_type: str,
+    execution_reference: str | None = None,
+    transaction_reference: str | None = None,
+) -> dict[str, Any]:
+    payload = {
+        "token": token,
+        "processor": processor,
+        "action_type": action_type,
+        "execution_reference": execution_reference,
+        "transaction_reference": transaction_reference,
+    }
+
+    # Remove None values
+    payload = {k: v for k, v in payload.items() if v is not None}
+
+    return payload
 
 
 class ExecutionGatewayClient:
@@ -168,26 +262,13 @@ class ExecutionGatewayClient:
         httpx.HTTPStatusError
             If the request fails.
         """
-        payload = {
-            "processor": processor,
-            "action_type": action_type,
-            "amount_minor": amount_minor,
-            "currency": currency,
-            "destination": destination,
-            "trace_id": trace_id,
-            "session_id": session_id,
-            "workflow_id": workflow_id,
-            "idempotency_key": idempotency_key,
-            "subject_reference": subject_reference,
-            "transaction_reference": transaction_reference,
-            "context": context,
-            "approval": approval,
-            "approval_id": approval_id,
-        }
-
-        # Remove None values
-        payload = {k: v for k, v in payload.items() if v is not None}
-
+        payload = _authorize_payload(
+            processor=processor, action_type=action_type, amount_minor=amount_minor,
+            currency=currency, destination=destination, trace_id=trace_id,
+            session_id=session_id, workflow_id=workflow_id, transaction_reference=transaction_reference,
+            context=context, approval=approval, idempotency_key=idempotency_key,
+            subject_reference=subject_reference, approval_id=approval_id,
+        )
         return self._client._post("/execution/authorize", json=payload)
 
     def verify(
@@ -232,22 +313,12 @@ class ExecutionGatewayClient:
         httpx.HTTPStatusError
             If the token is invalid or expired.
         """
-        payload = {
-            "token": token,
-            "processor": processor,
-            "action_type": action_type,
-            "amount_minor": amount_minor,
-            "currency": currency,
-            "idempotency_key": idempotency_key,
-            "subject_reference": subject_reference,
-            "destination": destination,
-            "transaction_reference": transaction_reference,
-            "execution_reference": execution_reference,
-            "enforce": enforce,
-        }
-
-        payload = {k: v for k, v in payload.items() if v is not None}
-
+        payload = _verify_payload(
+            token=token, processor=processor, action_type=action_type,
+            amount_minor=amount_minor, currency=currency, idempotency_key=idempotency_key,
+            subject_reference=subject_reference, destination=destination, transaction_reference=transaction_reference,
+            execution_reference=execution_reference, enforce=enforce,
+        )
         return self._client._post("/execution/verify", json=payload)
 
     # ── Consumption (PHASE 3) ────────────────────────────────────────────────
@@ -306,17 +377,10 @@ class ExecutionGatewayClient:
         ...     execution_reference="ext_tx_123"
         ... )
         """
-        payload = {
-            "token": token,
-            "processor": processor,
-            "action_type": action_type,
-            "execution_reference": execution_reference,
-            "transaction_reference": transaction_reference,
-        }
-
-        # Remove None values
-        payload = {k: v for k, v in payload.items() if v is not None}
-
+        payload = _consume_payload(
+            token=token, processor=processor, action_type=action_type,
+            execution_reference=execution_reference, transaction_reference=transaction_reference,
+        )
         return self._client._post("/execution/consume", json=payload)
 
     def record_outcome(
@@ -594,6 +658,170 @@ class ExecutionGatewayClient:
 
         return self._client.retry.run(
             lambda: self._client.transport.request(
-                "GET", "/execution/receipts", params=params
+                "GET", "/receipts/", params=params
             )
         )
+
+
+class AsyncExecutionGatewayClient:
+    """Asynchronous execution gateway interface."""
+
+    def __init__(self, client: AsyncBlocklogClient) -> None:
+        self._client = client
+
+    async def authorize(
+        self,
+        processor: str,
+        action_type: str,
+        amount_minor: int = 0,
+        currency: str = "USD",
+        destination: str | None = None,
+        trace_id: str | None = None,
+        session_id: str | None = None,
+        workflow_id: str | None = None,
+        transaction_reference: str | None = None,
+        context: dict[str, Any] | None = None,
+        approval: dict[str, Any] | None = None,
+        *,
+        idempotency_key: str,
+        subject_reference: str,
+        approval_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Authorize an execution through the gateway with policy evaluation."""
+        payload = _authorize_payload(
+            processor=processor, action_type=action_type, amount_minor=amount_minor,
+            currency=currency, destination=destination, trace_id=trace_id,
+            session_id=session_id, workflow_id=workflow_id, transaction_reference=transaction_reference,
+            context=context, approval=approval, idempotency_key=idempotency_key,
+            subject_reference=subject_reference, approval_id=approval_id,
+        )
+        return await self._client._post("/execution/authorize", json=payload)
+
+    async def verify(
+        self,
+        token: str,
+        processor: str,
+        action_type: str,
+        amount_minor: int,
+        currency: str,
+        idempotency_key: str,
+        subject_reference: str,
+        destination: str | None = None,
+        transaction_reference: str | None = None,
+        execution_reference: str | None = None,
+        enforce: bool = True,
+    ) -> dict[str, Any]:
+        """Verify an execution token and return authorization status."""
+        payload = _verify_payload(
+            token=token, processor=processor, action_type=action_type,
+            amount_minor=amount_minor, currency=currency, idempotency_key=idempotency_key,
+            subject_reference=subject_reference, destination=destination, transaction_reference=transaction_reference,
+            execution_reference=execution_reference, enforce=enforce,
+        )
+        return await self._client._post("/execution/verify", json=payload)
+
+    async def consume(
+        self,
+        token: str,
+        processor: str,
+        action_type: str,
+        execution_reference: str | None = None,
+        transaction_reference: str | None = None,
+    ) -> dict[str, Any]:
+        """Consume an execution token - enforces one-time usage."""
+        payload = _consume_payload(
+            token=token, processor=processor, action_type=action_type,
+            execution_reference=execution_reference, transaction_reference=transaction_reference,
+        )
+        return await self._client._post("/execution/consume", json=payload)
+
+    async def record_outcome(
+        self,
+        execution_id: str,
+        status: str,
+        *,
+        output: dict[str, Any] | list[Any] | None = None,
+        error: dict[str, Any] | list[Any] | str | None = None,
+        output_hash: str | None = None,
+        outcome_source: str = "TENANT_REPORTED",
+        evidence_refs: list[str] | None = None,
+        issue_receipt: bool = True,
+    ) -> dict[str, Any]:
+        """Record a tenant assertion for an eligible legacy execution."""
+        payload = {
+            "status": status,
+            "output": output,
+            "error": error,
+            "output_hash": output_hash,
+            "outcome_source": outcome_source,
+            "evidence_refs": evidence_refs or [],
+            "issue_receipt": issue_receipt,
+        }
+        payload = {k: v for k, v in payload.items() if v is not None}
+
+        return await self._client._post(
+            f"/execution/executions/{execution_id}/outcome", json=payload
+        )
+
+    async def calculate_risk(
+        self,
+        action_type: str,
+        amount_minor: int,
+        currency: str = "USD",
+        destination: str | None = None,
+        agent_trust_level: str | None = None,
+        delegation_depth: int = 1,
+        context_stale: bool = False,
+        policy_violations: int = 0,
+        amount_thresholds: dict[str, int] | None = None,
+    ) -> dict[str, Any]:
+        """Calculate risk score for an action."""
+        payload = {
+            "action_type": action_type,
+            "amount_minor": amount_minor,
+            "currency": currency,
+            "destination": destination,
+            "agent_trust_level": agent_trust_level,
+            "delegation_depth": delegation_depth,
+            "context_stale": context_stale,
+            "policy_violations": policy_violations,
+            "amount_thresholds": amount_thresholds,
+        }
+
+        # Remove None values
+        payload = {k: v for k, v in payload.items() if v is not None}
+
+        return await self._client._post("/execution/risk", json=payload)
+
+    async def list_policies(self, limit: int = 100, offset: int = 0) -> dict[str, Any]:
+        """List all execution policies."""
+        return await self._client._get('/execution/policies', params={'limit': limit, 'offset': offset})
+
+    async def get_policy(self, policy_id: str) -> dict[str, Any]:
+        """Get a specific policy by ID."""
+        return await self._client._get(f'/execution/policies/{policy_id}')
+
+    verify_receipt = ExecutionGatewayClient.verify_receipt
+
+    async def get_receipt(self, receipt_id: str) -> dict[str, Any]:
+        """Get an execution receipt."""
+        return await self._client._get(f'/execution/receipts/{receipt_id}')
+
+    async def list_receipts(
+        self,
+        status: str | None = None,
+        policy_id: str | None = None,
+        processor: str | None = None,
+        limit: int = 100,
+        offset: int = 0,
+    ) -> list[dict[str, Any]]:
+        """List execution receipts with filtering."""
+        params: dict[str, Any] = {"limit": limit, "offset": offset}
+        if status:
+            params["status"] = status
+        if policy_id:
+            params["policy_id"] = policy_id
+        if processor:
+            params["processor"] = processor
+
+        return await self._client._get('/receipts/', params=params)

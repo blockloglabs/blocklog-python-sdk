@@ -6,7 +6,20 @@ if TYPE_CHECKING:
 _global_client: Optional["BlocklogClient"] = None
 
 
+def peek_global_client() -> "BlocklogClient | None":
+    return _global_client
+
+
 def get_client() -> "BlocklogClient":
+    from blocklog.context.vars import context_owner
+
+    owner = context_owner()
+    if owner is not None:
+        from blocklog.client import BlocklogClient
+
+        if not isinstance(owner, BlocklogClient):
+            raise RuntimeError("Use the explicit async client within an async Blocklog session")
+        return owner
     if _global_client is None:
         raise RuntimeError(
             "Blocklog API key not configured.\n\n"

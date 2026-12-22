@@ -33,12 +33,13 @@ Quick start::
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 # ── Tier 2: Governance & Investigation ────────────────────────────────────────
 from blocklog import approval
 
 # ── Tier 1: Getting Started & Execution Evidence ──────────────────────────────
 from blocklog._init_fn import health, init
-from blocklog.api.receipt_verifier import ReceiptVerifier, verify_receipt_standalone
 from blocklog.decorators.agent import agent
 from blocklog.decorators.tool import tool
 from blocklog.exceptions import (
@@ -48,9 +49,11 @@ from blocklog.exceptions import (
     BlocklogCommitError,
     BlocklogError,
     ConflictError,
+    EventQueueError,
     NotFoundError,
     RateLimitError,
     ServerError,
+    TransportError,
     ValidationError,
 )
 from blocklog.managers.decision import DecisionContext, decision
@@ -67,6 +70,16 @@ from blocklog.team_utils import (
     is_team_admin,
     is_team_owner,
 )
+
+if TYPE_CHECKING:
+    from blocklog.api.agents import (
+        AgentRegistration,
+        AgentSigningIdentity,
+        RegisteredAgent,
+    )
+    from blocklog.api.receipt_verifier import ReceiptVerifier, verify_receipt_standalone
+    from blocklog.signing.event_attestation import EventAttestationConfig
+
 
 __version__ = "0.2.6"
 
@@ -105,7 +118,13 @@ __all__ = [
     "approval",
     "replay",
     # Exceptions
+    "AgentRegistration",
+    "RegisteredAgent",
+    "AgentSigningIdentity",
     "BlocklogError",
+    "EventQueueError",
+    "EventAttestationConfig",
+    "TransportError",
     "BlocklogCommitError",
     "BlocklogAuthError",
     "ValidationError",
@@ -124,6 +143,18 @@ __all__ = [
 
 
 def __getattr__(name: str):
+    if name in {"ReceiptVerifier", "verify_receipt_standalone"}:
+        from blocklog.api import receipt_verifier
+
+        return getattr(receipt_verifier, name)
+    if name in {"AgentRegistration", "AgentSigningIdentity", "RegisteredAgent"}:
+        from blocklog.api import agents
+
+        return getattr(agents, name)
+    if name == "EventAttestationConfig":
+        from blocklog.signing.event_attestation import EventAttestationConfig
+
+        return EventAttestationConfig
     if name == "BlocklogClient":
         from blocklog.client import BlocklogClient
 

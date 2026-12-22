@@ -9,6 +9,7 @@ class BlocklogError(Exception):
     """Base exception for all Blocklog SDK errors."""
 
     status_code: int | None = None
+    retry_after: float | None = None
 
 
 class BlocklogCommitError(BlocklogError):
@@ -20,7 +21,11 @@ class BlocklogAuthError(BlocklogError):
 
 
 class TransportError(BlocklogError):
-    pass
+    retryable: bool = False
+
+
+class EventQueueError(BlocklogError):
+    """A queued event could not be stored or accessed safely."""
 
 
 class ValidationError(BlocklogError):

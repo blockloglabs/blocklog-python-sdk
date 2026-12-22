@@ -64,3 +64,83 @@ blocklog.init(
 
 - **Serverless/Lambda**: Be aware that background buffer flushing might be suspended when a lambda goes to sleep. Explicitly call `client.flush()` at the end of your handler if necessary to ensure all events are sent before the environment is frozen.
 - **Docker/Kubernetes**: Set `BLOCKLOG_BATCH_SIZE=100` and let the background buffering handle ingestion seamlessly.
+
+## Local telemetry delivery
+
+Use `event()` or `record_event()` for an immediate submission. Use `enqueue()`
+to keep a stable serialized event until the configured batch threshold, and call
+`flush()` at controlled checkpoints and before closing a worker.
+
+```python
+from blocklog import BlocklogClient, BlocklogConfig
+
+config = BlocklogConfig(
+    event_queue_path="/var/lib/my-agent/blocklog.sqlite3",
+    event_redact_fields={"authorization", "api_key", "messages"},
+)
+with BlocklogClient(config) as client:
+    client.enqueue("custom.agent_ready", {"environment": "production"})
+    client.flush()
+```
+
+The SDK creates a private immediate parent directory when its parent already
+exists. Existing spools and directories must be private and worker-owned.
+The in-memory queue is the default. SQLite commits each enqueue and can replay
+after restart. Default SQLite payloads are plaintext. For sensitive telemetry,
+set `event_queue_encryption_key` to an externally managed Fernet key. Use
+a new spool when changing its protection mode. Store backups and keys separately.
+
+Set `event_queue_agent_scope=True` on a new encrypted spool to recover after
+agent API-key rotation. Call `bind_event_queue()` with a currently authorized
+agent API key before access. Bindings use the backend tenant, registered agent,
+environment, and endpoint. Reopen with the replacement key and bind again
+before flushing. The old signing identity is a separate trust decision for
+already signed records. Default credential-bound spools require their original
+credential.
+
+The default queue holds at most 1,000 records and 16 MiB of encoded payload.
+SQLite indexes, pages and journals use additional disk space. SQLite retains
+high-water allocations for reuse. The filesystem should enforce the operational
+disk quota. The SQLite worker can return a queue error after 250 ms of lock
+contention. Multiple local processes can read and submit the same pending record.
+Every replay carries the original event key and encoded content. Backend
+deduplication is scoped to the tenant and applies during its retention window.
+A response acknowledges every record in the submitted batch before the
+client removes it. An interrupted request, invalid acknowledgment, or cancellation
+can cause a retry to reach the server after it has already accepted the event.
+An async SQLite transaction may finish committing after its waiter is cancelled.
+
+If SQLite cannot commit an enqueue because the spool volume is full, the SDK
+raises `EventQueueError`. Free space before retrying the failed event. On a
+disposable full volume, a restarted client recovered and flushed the earlier
+encrypted event after space was freed.
+
+A full queue raises `EventQueueError`. Flush retries occur when the caller invokes
+`flush()` again or a later successful enqueue triggers a threshold flush.
+Permanent ingestion failures require operator review. A rejected record can block
+the head batch. Opt-in `event_queue_retention_seconds` quarantines expired rows and keeps
+them within the quota. Inspect counts with `queue_health()` and use
+`dead_letter_ids()`, `requeue_dead_letter()` or `discard_dead_letter()` as
+appropriate. A logical discard does not securely erase disk blocks or backups.
+A corrupt record stops delivery pending operator recovery. The spool has no
+timed flush. Create a new client after forking. Context managers close
+the HTTP pool. They leave the decision to flush with the caller.
+
+The field filter replaces exact, case-sensitive names recursively in event
+`data` and `agent_metadata`, after middleware and before signing or queueing.
+Select those fields for each integration and use a hook for application-specific
+collection rules. Receipt verification operates on the server-issued signed
+artifact and is independent of these telemetry filters.
+
+## Execution and verification boundaries
+
+Gateway authorization, token verification, and token consumption precede managed
+dispatch. A submitted action can still be pending, rejected, cancelled, or
+ambiguous at the provider. Query the backend execution state for the worker
+outcome. Issue a receipt when the backend declares the execution eligible.
+Verify the receipt against independently distributed trust material. The
+independent verifier supports additional witness and counterparty trust profiles.
+
+The legacy SDK envelope signing option currently uses a different wire contract
+from backend client attestation. Use the separate authoritative execution
+receipt workflow for independently verifiable production evidence.

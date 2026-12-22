@@ -2,15 +2,14 @@ from contextlib import contextmanager
 
 from blocklog.models.events import SessionContext
 
-from .vars import get_context, set_context
+from .vars import reset_context, set_context
 
 
 @contextmanager
-def agent_session(*, agent_id=None, source="python-sdk", workflow_id=None):
-    previous = get_context()
+def agent_session(*, agent_id=None, source="python-sdk", workflow_id=None, owner=None):
     context = SessionContext(agent_id=agent_id, source=source, workflow_id=workflow_id)
-    set_context(context)
+    token = set_context(context, owner=owner)
     try:
         yield context
     finally:
-        set_context(previous)
+        reset_context(token)

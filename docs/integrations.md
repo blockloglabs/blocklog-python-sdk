@@ -103,29 +103,26 @@ The handler maintains a `_node_name_stack` keyed by `run_id` so that node names 
 
 ## OpenAI SDK
 
-Enable OpenAI instrumentation on your Blocklog client:
+Attach instrumentation to the OpenAI instance that the Blocklog client owns.
 
 ```python
 import blocklog
-
-client = blocklog.init(api_key="blk_...")
-client.instrument_openai_agents()
-```
-
-Because the OpenAI Python SDK has no callback system, instrumentation works by monkey-patching the `create` method on the SDK's resource classes directly. This means **every** `OpenAI()`, `AsyncOpenAI()`, and `AzureOpenAI()` instance in the process — including ones already constructed — is instrumented automatically.
-
-To instrument only a specific client instance instead:
-
-```python
 import openai
-import blocklog
-from blocklog.integrations.openai_agents import instrument_openai
 
-blocklog_client = blocklog.init(api_key="blk_...")
-openai_client = openai.OpenAI(api_key="...")
-
-instrument_openai(blocklog_client, openai_client=openai_client)
+with blocklog.BlocklogClient.from_env() as client:
+    provider = openai.OpenAI()
+    instrumentation = client.instrument_openai(provider)
+    try:
+        provider.responses.create(model="gpt-4.1-mini", input="Summarize this test.")
+    finally:
+        instrumentation.uninstrument()
+        provider.close()
 ```
+
+The adapter wraps provider resource methods on that instance. A process with
+multiple tenants needs distinct provider instances and explicit Blocklog
+sessions. Global installation requires `single_tenant=True` and applies to
+the whole process.
 
 ### Events emitted
 
@@ -202,8 +199,20 @@ Any `metadata` dict passed via `litellm_params` is forwarded into the `agent_met
 
 ## Common behaviour across all integrations
 
-- **Concurrent run safety.** LangChain and LangGraph handlers key internal state by `run_id` (a UUID per invocation); the LiteLLM handler uses `litellm_call_id`; the OpenAI handler uses a `contextvars.ContextVar`. In all cases, nested or parallel runs never clobber each other.
+- **Concurrent run safety.** LangChain and LangGraph handlers key internal state by `run_id` (a UUID per invocation); the LiteLLM handler uses `litellm_call_id`; the OpenAI handler uses a `contextvars.ContextVar`. Use distinct provider handlers and client-owned sessions across tenants.
 - **Context inheritance.** `trace_id`, `session_id`, `workflow_id`, and `agent_id` are pulled automatically from the active Blocklog context (`blocklog.context.vars`) — no manual threading required.
 - **Safe serialization.** Pydantic v1 (`.dict()`) and v2 (`.model_dump()`) models, plain Python types, and arbitrary objects are all handled; unknown types fall back to `str()`.
-- **Error events always fire.** On any exception, an `errored` event is emitted before the exception propagates, so failures are never silently dropped from your audit trail.
-- **No double-wrapping.** The OpenAI patcher sets a `_blocklog_wrapped` sentinel flag so calling `instrument_openai_agents()` more than once is safe. For LiteLLM, registering the same handler instance twice via `litellm.callbacks` is safe since Python list identity prevents duplicate emissions.
+- **Errors.** Adapters attempt to emit an error event when instrumented work fails. Delivery depends on the transport and its acknowledgment.
+- **No double-wrapping.** The OpenAI patcher sets a `_blocklog_wrapped` sentinel flag so calling `instrument_openai_agents()` more than once is safe. For LiteLLM, register each handler once in `litellm.callbacks` to avoid duplicate emissions.
+The legacy `instrument_openai_agents()` name refers to the OpenAI Python SDK.
+Global patches bind provider calls to the Blocklog client that installed them.
+Use instance-scoped instrumentation exclusively in processes that serve multiple tenants,
+and install instrumentation before using the provider instance. Stream telemetry
+keeps up to the last 50 chunks and reports the total and captured counts. Treat
+captured output as a sample when the counts differ.
+
+For explicit teardown, use `BlocklogOpenAIInstrumentation(client)`,
+call `instrument_instance(openai_client)`, and keep the instrumentation object
+to call `uninstrument()` when the provider instance is retired. Reapplying
+instrumentation for the same Blocklog client is idempotent. Binding a resource
+to another Blocklog client requires removing the original instrumentation first.

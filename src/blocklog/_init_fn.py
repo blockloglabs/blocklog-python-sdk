@@ -57,7 +57,7 @@ def init(
     max_retries:
         Number of automatic retries on transient failures (default: 3).
     debug:
-        When ``True``, logs every outbound request to stderr.
+        When ``True``, enables the Blocklog logger at DEBUG level.
 
     Returns
     -------
@@ -97,7 +97,6 @@ def init(
     if debug:
         import logging
 
-        logging.basicConfig(level=logging.DEBUG)
         logging.getLogger("blocklog").setLevel(logging.DEBUG)
 
     client = BlocklogClient(config)

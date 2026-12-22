@@ -17,6 +17,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
+    from blocklog.async_client import AsyncBlocklogClient
     from blocklog.client import BlocklogClient
 
 
@@ -101,3 +102,24 @@ class VerifyClient:
                 "GET", f"/decisions/{decision_id}/verify"
             )
         )
+
+
+class AsyncVerifyClient:
+    """Asynchronous verify operations."""
+
+    def __init__(self, client: AsyncBlocklogClient) -> None:
+        self._client = client
+
+    async def log(self, log_id: str) -> dict[str, Any]:
+        """Verify a single log entry against its Merkle proof."""
+        return await self._client._get(f'/verify/log/{log_id}')
+
+
+    async def batch(self, batch_id: str) -> dict[str, Any]:
+        """Verify an entire batch against its Ed25519 signature."""
+        return await self._client._get(f'/verify/batch/{batch_id}')
+
+
+    async def decision(self, decision_id: str) -> dict[str, Any]:
+        """Verify all evidence attached to a decision."""
+        return await self._client._get(f'/decisions/{decision_id}/verify')

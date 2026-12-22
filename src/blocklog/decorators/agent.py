@@ -251,19 +251,11 @@ def _wrap_class(cls: type[Any], agent_name: str, meta: dict[str, Any]) -> type[A
 
     @functools.wraps(original_init)
     def new_init(self: Any, *args: Any, **kwargs: Any) -> None:
-        from blocklog.context.vars import set_context
-        from blocklog.models.events import SessionContext
+        from blocklog.context.managers import agent_session
 
-        ctx = SessionContext(agent_id=agent_name, source=f"agent:{agent_name}")
-        set_context(ctx)
-        logger.debug(
-            "Agent context pushed: agent_name=%s, trace_id=%s, session_id=%s",
-            agent_name,
-            ctx.trace_id,
-            ctx.session_id,
-        )
-        _emit("AGENT_START", {"agent_name": agent_name, **meta}, ctx)
-        original_init(self, *args, **kwargs)
+        with agent_session(agent_id=agent_name, source=f"agent:{agent_name}") as ctx:
+            _emit("AGENT_START", {"agent_name": agent_name, **meta}, ctx)
+            original_init(self, *args, **kwargs)
 
     type.__setattr__(cls, "__init__", new_init)
     return cls

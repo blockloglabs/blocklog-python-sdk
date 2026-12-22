@@ -1,10 +1,10 @@
 [project]
 name = "blocklog"
 version = "0.2.6"
-description = "Infrastructure for AI Decision-Making — record, replay, verify, and govern AI agent decisions"
+description = "Python SDK for running AI agents in production"
 readme = "README.md"
 requires-python = ">=3.10"
-license = {text = "MIT"}
+license = "MIT"
 authors = [
   {name = "Blocklog", email = "founder@blocklogsecurity.com"}
 ]
@@ -15,7 +15,6 @@ keywords = ["ai", "agents", "observability", "governance", "security", "audit", 
 classifiers = [
   "Development Status :: 3 - Alpha",
   "Intended Audience :: Developers",
-  "License :: OSI Approved :: MIT License",
   "Programming Language :: Python :: 3",
   "Programming Language :: Python :: 3.10",
   "Programming Language :: Python :: 3.11",
@@ -28,21 +27,25 @@ dependencies = [
   "httpx>=0.27,<1.0",
   "pydantic>=2.8,<3.0",
   "cryptography>=41.0.0,<51.0",
+  "typing-extensions>=4.12",
 ]
 
 [project.optional-dependencies]
 requests = ["requests>=2.32.0"]
+otel = ["opentelemetry-api>=1.30,<2"]
 langchain = ["langchain-core>=0.2.0"]
 langgraph = ["langchain-core>=0.2.0", "langgraph>=0.2.0"]
 openai = ["openai>=1.0.0"]
 litellm = ["litellm>=1.40.0"]
 all = [
+  "opentelemetry-api>=1.30,<2",
   "langchain-core>=0.2.0",
   "langgraph>=0.2.0",
   "openai>=1.0.0",
   "litellm>=1.40.0",
 ]
 dev = [
+  "opentelemetry-api>=1.30,<2",
   "pytest>=8.0.0",
   "pytest-asyncio>=0.23.0",
   "build>=1.0.0",
@@ -60,7 +63,7 @@ Repository = "https://github.com/blockloglabs/blocklog-python"
 Issues = "https://github.com/blockloglabs/blocklog-python/issues"
 
 [build-system]
-requires = ["setuptools>=68", "wheel"]
+requires = ["setuptools>=77", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [tool.setuptools]
@@ -68,6 +71,9 @@ package-dir = {"" = "src"}
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+blocklog = ["py.typed"]
 
 [tool.pytest.ini_options]
 asyncio_default_fixture_loop_scope = "function"

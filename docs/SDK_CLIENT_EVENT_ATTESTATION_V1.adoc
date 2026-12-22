@@ -1,0 +1,32 @@
+= Client event attestation v1
+
+This profile applies to `POST /api/v1/logs` and each record sent to `POST /api/v1/logs/batch`. Historical execution receipts use their existing format.
+
+== Wire format and signing
+
+Supply `client_attestation` with `version` equal to `blocklog.client-event.v1`, plus `tenant_id`, the registered agent UUID as `agent_id`, the registered signing identity's `key_id`, and the 64-byte Ed25519 signature as 128 lowercase hexadecimal characters. The event's top-level `agent_id` must equal that registered UUID. An event requires a tenant-scoped `idempotency_key` and a timezone-aware timestamp. The upload credential is an active agent-bound API key for that tenant and agent.
+
+Sign the UTF-8 Blocklog Canonical JSON v1 encoding of a JSON object with these six keys.
+
+[cols="1,3",options="header"]
+|===
+|Key |Value
+|`type` |`blocklog.client-event.v1` for domain separation
+|`algorithm` |`Ed25519`
+|`tenant_id` |The stable backend tenant identifier
+|`agent_id` |The lowercase canonical UUID of the registry agent
+|`key_id` |The exact identifier returned by signing-key registration
+|`event` |The normalized event projection described below
+|===
+
+The projection is the backend `LogIngestRequest` fields with defaults included and `client_attestation`, `client_signature`, `client_key_id`, `log_signature` and `key_id` omitted. It includes `event_type`, `timestamp`, `data`, `source`, `idempotency_key`, `trace_id`, `session_id`, `workflow_id`, `parent_event_id`, `root_event_id`, `span_id`, `attempt_no`, `causality_type`, `schema_version`, `event_version`, `agent_type`, `agent_id` and `agent_metadata`. Timestamp normalization uses UTC, six digits after the second and the `Z` suffix. UUIDs use lowercase hyphenated notation. The existing canonical encoder sorts keys, normalizes strings to NFC, includes nulls, and rejects non-finite numbers and collisions after normalization. Middleware and redaction run before signing. SDKs must preserve the body and event key for replay. The shared fixture in `audit/production-hardening/conformance/client-event-v1.json` checks Unicode, integers, affirmative verification and tampering. Broader numeric interoperability remains unqualified.
+
+== Key lifecycle and results
+
+Workspace administrators register the Ed25519 public half through the agent identity endpoints. The operator holds the private key. Registration and verification check that the public key represents a valid Ed25519 point. At ingestion the backend validates the authenticated machine credential, company and agent, and checks signing identity ownership, active status, revocation and expiry. Rotation creates a new identity. A deliberate overlap keeps existing pending signatures verifiable for the duration of that overlap. Revoking an old signing key prevents new ingestion and duplicate acknowledgment using that key. Changing the upload API key alone preserves the identity of already signed records. Retention of independently trusted historical keys is part of offline key management.
+
+A committed event records one of `verified`, `unsigned` and `legacy_unverified`. Historical records without a recorded decision report `historical_unknown`. Backend-generated integrity evidence remains separate. Ingestion rejects invalid v1 proofs, mixed legacy/v1 envelopes and invalid legacy client signatures. The global `REQUIRE_CLIENT_EVENT_ATTESTATION` switch or `CLIENT_EVENT_ATTESTATION_REQUIRED_TENANTS` allowlist makes v1 mandatory for the selected tenant. Deploy and verify v1 support before requiring it or enrolling v1 producers.
+
+A duplicate currently authorized submission with the identical v1 commitment returns the original log ID while retained. Any attempt to change the commitment or switch between verified and unverified evidence under the same event key is a conflict. Batches may commit earlier records before a later record fails. Preserve event keys and reconcile ambiguous results through ingestion replay.
+
+A 200 response reports status per event and the Python SDK requires the verified status for v1 submissions. The log and ledger-outbox metadata record the commitment digest. The standalone verifier checks a normalized event and signature against supplied trusted identity data, and does not establish current credential or signing-key revocation state by itself. The event attests to what its holder submitted, with provider completion governed by the separate execution receipt workflow.

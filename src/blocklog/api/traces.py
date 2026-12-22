@@ -17,6 +17,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
+    from blocklog.async_client import AsyncBlocklogClient
     from blocklog.client import BlocklogClient
 
 
@@ -138,3 +139,62 @@ class TracesClient:
                 "GET", f"/sessions/{session_id}/timeline", params=params
             )
         )
+
+
+class AsyncTracesClient:
+    """Asynchronous traces operations."""
+
+    def __init__(self, client: AsyncBlocklogClient) -> None:
+        self._client = client
+
+    async def list(
+        self,
+        *,
+        trace_id: str | None = None,
+        session_id: str | None = None,
+        workflow_id: str | None = None,
+        source: str | None = None,
+        event_type: str | None = None,
+        from_ts: str | None = None,
+        to_ts: str | None = None,
+        limit: int = 50,
+    ) -> list[dict[str, Any]]:
+        """List traces with optional filters."""
+        params: dict[str, Any] = {"limit": limit}
+        if trace_id:
+            params["trace_id"] = trace_id
+        if session_id:
+            params["session_id"] = session_id
+        if workflow_id:
+            params["workflow_id"] = workflow_id
+        if source:
+            params["source"] = source
+        if event_type:
+            params["event_type"] = event_type
+        if from_ts:
+            params["from"] = from_ts
+        if to_ts:
+            params["to"] = to_ts
+
+        result = await self._client._get('/traces', params=params)
+        return result.get("items", result) if isinstance(result, dict) else result
+
+
+    async def get(self, trace_id: str) -> dict[str, Any]:
+        """Fetch detailed information about a specific trace."""
+        return await self._client._get(f'/traces/{trace_id}')
+
+
+    async def session_timeline(
+        self,
+        session_id: str,
+        *,
+        cursor: str | None = None,
+        limit: int = 100,
+    ) -> dict[str, Any]:
+        """Return the paginated event timeline for a session."""
+        params: dict[str, Any] = {"limit": limit}
+        if cursor:
+            params["cursor"] = cursor
+
+        return await self._client._get(f'/sessions/{session_id}/timeline', params=params)

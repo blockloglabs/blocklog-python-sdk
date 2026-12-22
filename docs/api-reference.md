@@ -236,3 +236,47 @@ Compliance report generation.
 - `share(report_id, expires_in, recipient_email) -> dict`
 - `export(report_id, download) -> dict`
 ```
+## Agent registry and runtime operations
+
+`client.agents.list()` and `client.agents.get(agent_id)` return typed
+`RegisteredAgent` objects. `client.agents.register(AgentRegistration(name="support"))`
+requires a company-admin access token. Async clients expose the same methods.
+
+Both clients expose `executions.runtime_status`, `runtime_checkpoint`,
+`request_stop`, `evaluations`, `issue_receipt`, and `export_receipt`.
+Use an execution-scoped API key where required by the backend. A stop request may
+return `stop_requested` while handoff has already started. Checkpoint callers
+must proceed only when `decision["allowed"] is True`.
+
+Use `http_transport=` with a matching HTTPX transport to configure a custom
+connection or exercise an application with `httpx.MockTransport`. The client
+owns that transport's lifecycle.
+
+## Client event attestation and spool lifecycle
+
+Configure `EventAttestationConfig` with the backend tenant, registered agent
+UUID, signing key ID and an operator-managed Ed25519 private key.
+`agents.get_identity`, `list_identities`, `create_identity`, `rotate_key` and
+`revoke_identity` manage the registered public identity on supported backends.
+Use a workspace administrator session for mutations and a machine credential
+for ingestion. The [v1 profile](SDK_CLIENT_EVENT_ATTESTATION_V1.adoc)
+defines the signed message and rotation behavior.
+
+Both client modes support optional spool encryption, retention quarantine,
+health reporting and explicit agent-credential binding. Install
+`blocklog[otel]` and set `propagate_trace_context=True` to forward active W3C
+trace context on HTTP requests. User-managed trace providers own processing
+and export.
+
+## Contextra and paired resources
+
+`client.contextra` and `async_client.contextra` expose list, get and create
+for collections and documents when a dedicated workspace gateway is configured.
+Use the normal Blocklog credential. See the
+[tenant-scoped Contextra guide](SDK_CONTEXTRA_BRIDGE.adoc) for authorization,
+pagination and deployment requirements.
+
+The async client also exposes executions, execution gateway, approvals,
+decisions, traces, compliance, incidents, replay and verification. Await
+network methods and methods on async incident or replay handles. Local receipt
+verification is available without awaiting.

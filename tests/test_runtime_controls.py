@@ -1,3 +1,5 @@
+import pytest
+
 from blocklog.api.executions import ExecutionsAPI
 
 
@@ -41,3 +43,27 @@ def test_record_step_sends_objects_for_omitted_metadata():
     body = client._post.call_args.kwargs["json"]
     for field in ("input_metadata", "output_metadata", "evidence_path"):
         assert body[field] == {}
+
+
+@pytest.mark.asyncio
+async def test_async_runtime_checkpoint_uses_backend_decision():
+    import json
+
+    import httpx
+
+    from blocklog import AsyncBlocklogClient
+
+    def handler(request):
+        assert request.method == "POST"
+        assert request.url.raw_path == b"/api/v1/executions/job%2Fone/runtime/checkpoints"
+        assert request.headers["x-api-key"] == "tenant"
+        assert json.loads(request.content)["reserve_tokens"] == 3
+        return httpx.Response(200, json={"allowed": False, "state": "stop_requested"})
+
+    async with AsyncBlocklogClient(api_key="tenant", http_transport=httpx.MockTransport(handler)) as client:
+        decision = await client.executions.runtime_checkpoint(
+            "job/one", operation_id="8947ae15-d670-4b29-8a10-075a94dbc567",
+            tool="search", reserve_tokens=3,
+        )
+        assert decision["allowed"] is False
+        assert decision["state"] == "stop_requested"

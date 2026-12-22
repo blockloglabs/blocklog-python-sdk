@@ -20,3 +20,24 @@ All notable changes to the Blocklog Python SDK will be documented in this file.
 - Requires Python >= 3.11
 - `httpx` >= 0.27, < 1.0
 - `pydantic` >= 2.8, < 3.0
+
+## Unreleased
+
+- Keep bounded telemetry batches pending until full acknowledgment. SQLite opt-in
+  persists serialized events and rejects reuse under a different connection scope.
+- Add explicit sync pool cleanup, HTTPX transport injection, bounded read retry
+  delays, and safe errors without reflected response bodies.
+- Submit domain mutations once per SDK call. Reconcile ambiguous outcomes using
+  backend state and operation identifiers.
+- Add typed agent registry access on both clients and async runtime checkpoints,
+  stop requests, evaluation reads, and receipt issuance and export.
+- Load provider integrations on demand and limit OpenAI streaming telemetry samples.
+
+- Add the versioned Ed25519 client event attestation profile and verified
+  acknowledgment requirements for signed Python ingestion.
+- Add encrypted, agent-bound SQLite spool recovery, health and dead-letter
+  controls, and public signing identity resources.
+- Require explicit tenant ownership for provider instrumentation and add
+  optional OpenTelemetry W3C transport propagation.
+- Resolve legacy policy and receipt paths and qualify SDK suites on CPython
+  3.10 through 3.14 on macOS.

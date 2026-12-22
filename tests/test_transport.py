@@ -131,6 +131,7 @@ def test_retry_policy_exhausted():
 def test_sync_transport_request_with_httpx(mock_httpx):
     """Test SyncTransport.request with httpx available."""
     mock_response = MagicMock()
+    mock_response.status_code = 200
     mock_response.json.return_value = {"result": "success"}
     mock_response.raise_for_status = MagicMock()
     mock_client = MagicMock()
@@ -158,6 +159,7 @@ def test_sync_transport_request_with_requests_fallback(mock_requests):
     """Test SyncTransport.request falls back to requests when httpx unavailable."""
 
     mock_response = MagicMock()
+    mock_response.status_code = 200
     mock_response.json.return_value = {"result": "success"}
     mock_response.raise_for_status.return_value = None
 
@@ -190,3 +192,71 @@ def test_sync_transport_raises_clear_error_when_no_http_library_available():
             api_key="blk_test_key",
             timeout=10.0,
         )
+
+
+def test_requests_fallback_disables_redirects():
+    with patch("blocklog.transport.httpx_sync.httpx", None), patch(
+        "blocklog.transport.httpx_sync.requests"
+    ) as requests:
+        response = requests.Session.return_value.request.return_value
+        response.status_code = 307
+        response.headers = {"Location": "https://other.test/"}
+        response.text = "reflected-secret"
+        from blocklog.exceptions import BlocklogError
+
+        transport = SyncTransport(base_url="https://api.test", api_key="secret", timeout=1)
+        with pytest.raises(BlocklogError, match=r"\(307\)") as failure:
+            transport.request("POST", "/logs")
+        assert "reflected-secret" not in str(failure.value)
+        assert requests.Session.return_value.request.call_args.kwargs["allow_redirects"] is False
+        transport.close()
+        requests.Session.return_value.close.assert_called_once()
+
+
+def test_retry_after_is_respected_or_declined(monkeypatch):
+    from blocklog.exceptions import RateLimitError
+    from blocklog.transport.response import response_json
+
+    response = MagicMock(status_code=429, headers={"Retry-After": "5"})
+    with pytest.raises(RateLimitError) as failure:
+        response_json(response)
+    request = MagicMock(side_effect=[failure.value, "accepted"])
+    delay = MagicMock()
+    monkeypatch.setattr("blocklog.transport.retry.sleep", delay)
+    assert RetryPolicy(max_delay=10).run(request) == "accepted"
+    delay.assert_called_once_with(5)
+    request = MagicMock(side_effect=failure.value)
+    with pytest.raises(RateLimitError):
+        RetryPolicy(max_delay=4).run(request)
+    request.assert_called_once()
+
+
+def test_incident_write_is_never_retried(monkeypatch):
+    from blocklog import BlocklogClient
+    from blocklog.exceptions import ServerError
+
+    with BlocklogClient(api_key="local") as client:
+        request = MagicMock(side_effect=ServerError("ambiguous response"))
+        monkeypatch.setattr(client.transport, "request", request)
+        with pytest.raises(ServerError):
+            client.incidents.update("incident", title="updated")
+        request.assert_called_once()
+
+
+def test_w3c_context_is_opt_in_without_baggage():
+    pytest.importorskip("opentelemetry.trace")
+    from opentelemetry import context
+    from opentelemetry.trace.propagation.tracecontext import (
+        TraceContextTextMapPropagator,
+    )
+
+    parent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+    current = TraceContextTextMapPropagator().extract({"traceparent": parent})
+    token = context.attach(current)
+    try:
+        assert "traceparent" not in build_headers(api_key="fixture")
+        headers = build_headers(api_key="fixture", propagate_trace_context=True)
+        assert headers["traceparent"] == parent
+        assert "baggage" not in headers
+    finally:
+        context.detach(token)

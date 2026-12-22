@@ -1,0 +1,885 @@
+{
+  "info": {
+    "backend_revision": "b23359d7e5e7b6763a4811c0cce078d865960d30"
+  },
+  "paths": {
+    "/.well-known/blocklog-keys.json": [
+      "get"
+    ],
+    "/api/v1/admin/companies": [
+      "get"
+    ],
+    "/api/v1/admin/companies/{company_id}/api-keys": [
+      "get"
+    ],
+    "/api/v1/admin/companies/{company_id}/controls": [
+      "patch"
+    ],
+    "/api/v1/admin/companies/{company_id}/kill-switch": [
+      "post"
+    ],
+    "/api/v1/admin/overview": [
+      "get"
+    ],
+    "/api/v1/agent-monitoring/agents/{agent_id}/health": [
+      "get"
+    ],
+    "/api/v1/agent-monitoring/agents/{agent_id}/history": [
+      "get"
+    ],
+    "/api/v1/agent-monitoring/budgets/{scope}": [
+      "delete",
+      "put"
+    ],
+    "/api/v1/agent-monitoring/costs": [
+      "get"
+    ],
+    "/api/v1/agent-monitoring/fleet": [
+      "get"
+    ],
+    "/api/v1/agent-monitoring/prices": [
+      "get",
+      "post"
+    ],
+    "/api/v1/agents": [
+      "get",
+      "post"
+    ],
+    "/api/v1/agents/{agent_id}": [
+      "delete",
+      "get",
+      "patch"
+    ],
+    "/api/v1/agents/{agent_id}/identities": [
+      "get"
+    ],
+    "/api/v1/agents/{agent_id}/identity": [
+      "get",
+      "post"
+    ],
+    "/api/v1/agents/{agent_id}/identity/revoke": [
+      "post"
+    ],
+    "/api/v1/agents/{agent_id}/identity/rotate": [
+      "post"
+    ],
+    "/api/v1/ai/actions": [
+      "post"
+    ],
+    "/api/v1/alerts/events": [
+      "get",
+      "post"
+    ],
+    "/api/v1/alerts/rules": [
+      "get",
+      "post"
+    ],
+    "/api/v1/alerts/rules/{rule_id}": [
+      "delete"
+    ],
+    "/api/v1/alerts/rules/{rule_id}/toggle": [
+      "patch"
+    ],
+    "/api/v1/auth/api_keys": [
+      "get",
+      "post"
+    ],
+    "/api/v1/auth/api_keys/{key_id}": [
+      "delete"
+    ],
+    "/api/v1/auth/api_keys/{key_id}/rotate": [
+      "post"
+    ],
+    "/api/v1/auth/companies/{company_id}/exists": [
+      "get"
+    ],
+    "/api/v1/auth/developer-signup": [
+      "post"
+    ],
+    "/api/v1/auth/forgot-password": [
+      "post"
+    ],
+    "/api/v1/auth/invite-signup": [
+      "post"
+    ],
+    "/api/v1/auth/login": [
+      "post"
+    ],
+    "/api/v1/auth/logout": [
+      "post"
+    ],
+    "/api/v1/auth/me": [
+      "get"
+    ],
+    "/api/v1/auth/reset-password": [
+      "post"
+    ],
+    "/api/v1/auth/session": [
+      "get"
+    ],
+    "/api/v1/auth/signup": [
+      "post"
+    ],
+    "/api/v1/batches": [
+      "get"
+    ],
+    "/api/v1/batches/seal": [
+      "post"
+    ],
+    "/api/v1/batches/{batch_id}": [
+      "get"
+    ],
+    "/api/v1/batches/{batch_id}/finalize": [
+      "post"
+    ],
+    "/api/v1/batches/{batch_id}/proof-bundle": [
+      "get"
+    ],
+    "/api/v1/batches/{batch_id}/status": [
+      "get"
+    ],
+    "/api/v1/billing/cancel": [
+      "post"
+    ],
+    "/api/v1/billing/checkout": [
+      "post"
+    ],
+    "/api/v1/billing/limits": [
+      "get"
+    ],
+    "/api/v1/billing/portal": [
+      "post"
+    ],
+    "/api/v1/billing/subscription": [
+      "get"
+    ],
+    "/api/v1/billing/upgrade": [
+      "post"
+    ],
+    "/api/v1/companies": [
+      "get",
+      "post"
+    ],
+    "/api/v1/companies/{company_id}": [
+      "get"
+    ],
+    "/api/v1/companies/{company_id}/public-key": [
+      "get"
+    ],
+    "/api/v1/compliance/dashboard": [
+      "get"
+    ],
+    "/api/v1/compliance/reports": [
+      "get",
+      "post"
+    ],
+    "/api/v1/compliance/reports/{report_id}": [
+      "get"
+    ],
+    "/api/v1/compliance/reports/{report_id}/export": [
+      "get"
+    ],
+    "/api/v1/compliance/reports/{report_id}/share": [
+      "post"
+    ],
+    "/api/v1/contact": [
+      "post"
+    ],
+    "/api/v1/contextra/collections": [
+      "get",
+      "post"
+    ],
+    "/api/v1/contextra/collections/{collection_id}": [
+      "get"
+    ],
+    "/api/v1/contextra/documents": [
+      "get",
+      "post"
+    ],
+    "/api/v1/contextra/documents/{document_id}": [
+      "delete",
+      "get"
+    ],
+    "/api/v1/contextra/documents/{document_id}/deletion": [
+      "get"
+    ],
+    "/api/v1/copilot/availability": [
+      "get"
+    ],
+    "/api/v1/copilot/conversations": [
+      "get",
+      "post"
+    ],
+    "/api/v1/copilot/conversations/{chat_id}": [
+      "delete",
+      "get",
+      "patch"
+    ],
+    "/api/v1/copilot/conversations/{chat_id}/turns": [
+      "post"
+    ],
+    "/api/v1/copilot/conversations/{chat_id}/turns/{turn_id}": [
+      "get"
+    ],
+    "/api/v1/copilot/conversations/{chat_id}/turns/{turn_id}/cancel": [
+      "post"
+    ],
+    "/api/v1/copilot/conversations/{chat_id}/turns/{turn_id}/events": [
+      "get"
+    ],
+    "/api/v1/decisions": [
+      "get",
+      "post"
+    ],
+    "/api/v1/decisions/{decision_id}": [
+      "get"
+    ],
+    "/api/v1/decisions/{decision_id}/evidence": [
+      "get"
+    ],
+    "/api/v1/decisions/{decision_id}/replay": [
+      "get"
+    ],
+    "/api/v1/decisions/{decision_id}/timeline": [
+      "get"
+    ],
+    "/api/v1/decisions/{decision_id}/verify": [
+      "get"
+    ],
+    "/api/v1/delegations/": [
+      "get",
+      "post"
+    ],
+    "/api/v1/delegations/chain": [
+      "post"
+    ],
+    "/api/v1/delegations/resolve/{subject_id}": [
+      "get"
+    ],
+    "/api/v1/delegations/validate": [
+      "post"
+    ],
+    "/api/v1/delegations/{delegation_id}": [
+      "get"
+    ],
+    "/api/v1/delegations/{delegation_id}/revoke": [
+      "post"
+    ],
+    "/api/v1/execution/authorize": [
+      "post"
+    ],
+    "/api/v1/execution/consume": [
+      "post"
+    ],
+    "/api/v1/execution/executions/{execution_id}/outcome": [
+      "post"
+    ],
+    "/api/v1/execution/policies": [
+      "get",
+      "post"
+    ],
+    "/api/v1/execution/policies/{policy_id}": [
+      "get"
+    ],
+    "/api/v1/execution/receipts/{receipt_id}": [
+      "get"
+    ],
+    "/api/v1/execution/risk": [
+      "post"
+    ],
+    "/api/v1/execution/simulations": [
+      "post"
+    ],
+    "/api/v1/execution/verify": [
+      "post"
+    ],
+    "/api/v1/executions/": [
+      "get",
+      "post"
+    ],
+    "/api/v1/executions/{execution_id}": [
+      "get"
+    ],
+    "/api/v1/executions/{execution_id}/costs": [
+      "get"
+    ],
+    "/api/v1/executions/{execution_id}/evaluations": [
+      "get"
+    ],
+    "/api/v1/executions/{execution_id}/reconciliation": [
+      "get"
+    ],
+    "/api/v1/executions/{execution_id}/runtime": [
+      "get"
+    ],
+    "/api/v1/executions/{execution_id}/runtime/cancel": [
+      "post"
+    ],
+    "/api/v1/executions/{execution_id}/runtime/checkpoints": [
+      "post"
+    ],
+    "/api/v1/executions/{execution_id}/status": [
+      "post"
+    ],
+    "/api/v1/executions/{execution_id}/steps": [
+      "get",
+      "post"
+    ],
+    "/api/v1/executions/{execution_id}/timeline": [
+      "get"
+    ],
+    "/api/v1/executions/{execution_id}/usage": [
+      "get",
+      "post"
+    ],
+    "/api/v1/exports/{batch_id}": [
+      "post"
+    ],
+    "/api/v1/exports/{export_id}": [
+      "get"
+    ],
+    "/api/v1/exports/{export_id}/download": [
+      "get"
+    ],
+    "/api/v1/forensics/compare": [
+      "post"
+    ],
+    "/api/v1/forensics/compare/{comparison_id}": [
+      "get"
+    ],
+    "/api/v1/forensics/replays": [
+      "get",
+      "post"
+    ],
+    "/api/v1/forensics/replays/{replay_session_id}": [
+      "get"
+    ],
+    "/api/v1/forensics/replays/{replay_session_id}/causal-graph": [
+      "get"
+    ],
+    "/api/v1/forensics/replays/{replay_session_id}/counterfactuals": [
+      "post"
+    ],
+    "/api/v1/forensics/replays/{replay_session_id}/divergence": [
+      "get"
+    ],
+    "/api/v1/forensics/replays/{replay_session_id}/root-cause": [
+      "get"
+    ],
+    "/api/v1/forensics/replays/{replay_session_id}/staleness": [
+      "get"
+    ],
+    "/api/v1/forensics/replays/{replay_session_id}/timeline": [
+      "get"
+    ],
+    "/api/v1/health": [
+      "get"
+    ],
+    "/api/v1/health/live": [
+      "get"
+    ],
+    "/api/v1/health/ready": [
+      "get"
+    ],
+    "/api/v1/hitl/approvals/{approval_id}": [
+      "get"
+    ],
+    "/api/v1/hitl/approve": [
+      "post"
+    ],
+    "/api/v1/hitl/audit-trail": [
+      "get"
+    ],
+    "/api/v1/hitl/credentials/register": [
+      "post"
+    ],
+    "/api/v1/hitl/credentials/registration-options": [
+      "get"
+    ],
+    "/api/v1/hitl/credentials/revoke": [
+      "post"
+    ],
+    "/api/v1/hitl/escalate": [
+      "post"
+    ],
+    "/api/v1/hitl/overrides": [
+      "get"
+    ],
+    "/api/v1/hitl/overrides/{override_id}": [
+      "get"
+    ],
+    "/api/v1/hitl/reject": [
+      "post"
+    ],
+    "/api/v1/hitl/request": [
+      "post"
+    ],
+    "/api/v1/identity/members": [
+      "get"
+    ],
+    "/api/v1/identity/members/{member_id}/{operation}": [
+      "post"
+    ],
+    "/api/v1/incidents": [
+      "get",
+      "post"
+    ],
+    "/api/v1/incidents/{incident_id}": [
+      "get",
+      "patch"
+    ],
+    "/api/v1/incidents/{incident_id}/annotations": [
+      "get",
+      "post"
+    ],
+    "/api/v1/incidents/{incident_id}/assign": [
+      "post"
+    ],
+    "/api/v1/incidents/{incident_id}/close": [
+      "post"
+    ],
+    "/api/v1/incidents/{incident_id}/evidence": [
+      "get"
+    ],
+    "/api/v1/incidents/{incident_id}/remediations": [
+      "post"
+    ],
+    "/api/v1/incidents/{incident_id}/remediations/{item_id}": [
+      "patch"
+    ],
+    "/api/v1/incidents/{incident_id}/report": [
+      "get",
+      "post"
+    ],
+    "/api/v1/incidents/{incident_id}/report/document": [
+      "get"
+    ],
+    "/api/v1/incidents/{incident_id}/resolve": [
+      "post"
+    ],
+    "/api/v1/incidents/{incident_id}/timeline": [
+      "get"
+    ],
+    "/api/v1/incidents/{incident_id}/workspace": [
+      "get",
+      "post"
+    ],
+    "/api/v1/integrity/report": [
+      "get"
+    ],
+    "/api/v1/integrity/status": [
+      "get"
+    ],
+    "/api/v1/intelligence/anomalies/{job_id}/investigation": [
+      "put"
+    ],
+    "/api/v1/intelligence/approvals/{approval_id}": [
+      "get"
+    ],
+    "/api/v1/intelligence/evaluation-comparisons": [
+      "get"
+    ],
+    "/api/v1/intelligence/evaluation-protocols": [
+      "get",
+      "post"
+    ],
+    "/api/v1/intelligence/executions/{execution_id}": [
+      "get"
+    ],
+    "/api/v1/intelligence/executions/{execution_id}/{kind}": [
+      "post"
+    ],
+    "/api/v1/intelligence/jobs": [
+      "get"
+    ],
+    "/api/v1/intelligence/jobs/{job_id}": [
+      "get"
+    ],
+    "/api/v1/intelligence/jobs/{job_id}/cancel": [
+      "post"
+    ],
+    "/api/v1/intelligence/notification-rules": [
+      "get",
+      "post"
+    ],
+    "/api/v1/intelligence/notification-rules/{rule_id}": [
+      "patch"
+    ],
+    "/api/v1/intelligence/notification-rules/{rule_id}/test": [
+      "post"
+    ],
+    "/api/v1/intelligence/notifications": [
+      "get"
+    ],
+    "/api/v1/intelligence/notifications/{notice_id}/state": [
+      "patch"
+    ],
+    "/api/v1/intelligence/overview": [
+      "get"
+    ],
+    "/api/v1/intelligence/provider-observations": [
+      "get"
+    ],
+    "/api/v1/intelligence/readiness": [
+      "get"
+    ],
+    "/api/v1/intelligence/settings": [
+      "get",
+      "put"
+    ],
+    "/api/v1/intelligence/trends": [
+      "get"
+    ],
+    "/api/v1/invitations/accept": [
+      "post"
+    ],
+    "/api/v1/invitations/invite": [
+      "post"
+    ],
+    "/api/v1/licenses/admin": [
+      "get"
+    ],
+    "/api/v1/licenses/admin/create": [
+      "post"
+    ],
+    "/api/v1/licenses/admin/{license_id}/deployment-package": [
+      "get"
+    ],
+    "/api/v1/licenses/admin/{license_id}/download": [
+      "get"
+    ],
+    "/api/v1/licenses/admin/{license_id}/renew": [
+      "post"
+    ],
+    "/api/v1/licenses/admin/{license_id}/revoke": [
+      "post"
+    ],
+    "/api/v1/licenses/admin/{license_id}/upgrade": [
+      "post"
+    ],
+    "/api/v1/licenses/heartbeat": [
+      "post"
+    ],
+    "/api/v1/licenses/runtime": [
+      "get"
+    ],
+    "/api/v1/licenses/validate": [
+      "post"
+    ],
+    "/api/v1/logs": [
+      "get",
+      "post"
+    ],
+    "/api/v1/logs/batch": [
+      "post"
+    ],
+    "/api/v1/logs/credential-scope": [
+      "get"
+    ],
+    "/api/v1/logs/debug/recent": [
+      "get"
+    ],
+    "/api/v1/logs/export-proof": [
+      "get"
+    ],
+    "/api/v1/logs/{log_id}": [
+      "get"
+    ],
+    "/api/v1/logs/{log_id}/delete": [
+      "post"
+    ],
+    "/api/v1/logs/{log_id}/verify": [
+      "get"
+    ],
+    "/api/v1/managed/deployments": [
+      "post"
+    ],
+    "/api/v1/managed/deployments/{identifier}/evidence": [
+      "get"
+    ],
+    "/api/v1/managed/deployments/{identifier}/{action}": [
+      "post"
+    ],
+    "/api/v1/managed/incidents/{identifier}/{event_id}/{decision}": [
+      "post"
+    ],
+    "/api/v1/managed/runs": [
+      "post"
+    ],
+    "/api/v1/managed/runs/{identifier}/signal": [
+      "post"
+    ],
+    "/api/v1/managed/runs/{identifier}/{action}": [
+      "post"
+    ],
+    "/api/v1/managed/runs/{run_id}": [
+      "get"
+    ],
+    "/api/v1/managed/runs/{run_id}/evidence": [
+      "get"
+    ],
+    "/api/v1/managed/workers/{identifier}/drain": [
+      "post"
+    ],
+    "/api/v1/managed/{collection}": [
+      "get"
+    ],
+    "/api/v1/mesh-internal/agents/{agent_id}": [
+      "get"
+    ],
+    "/api/v1/mesh-internal/commitments": [
+      "post"
+    ],
+    "/api/v1/mesh-internal/context/{document_id}": [
+      "get"
+    ],
+    "/api/v1/mesh-internal/principal": [
+      "get"
+    ],
+    "/api/v1/mesh-internal/receipts/{receipt_id}": [
+      "get"
+    ],
+    "/api/v1/models": [
+      "get"
+    ],
+    "/api/v1/models/inference": [
+      "post"
+    ],
+    "/api/v1/models/requests/{request_id}": [
+      "get"
+    ],
+    "/api/v1/oauth/github": [
+      "get"
+    ],
+    "/api/v1/oauth/github/callback": [
+      "get"
+    ],
+    "/api/v1/oauth/google": [
+      "get"
+    ],
+    "/api/v1/oauth/google/callback": [
+      "get"
+    ],
+    "/api/v1/oauth/identities": [
+      "get"
+    ],
+    "/api/v1/oauth/identities/{provider}": [
+      "delete"
+    ],
+    "/api/v1/oauth/microsoft": [
+      "get"
+    ],
+    "/api/v1/oauth/microsoft/callback": [
+      "get"
+    ],
+    "/api/v1/onboarding/deployment-request": [
+      "post"
+    ],
+    "/api/v1/onboarding/langchain": [
+      "get"
+    ],
+    "/api/v1/onboarding/status": [
+      "get"
+    ],
+    "/api/v1/operations/assignments/{agent_id}": [
+      "post"
+    ],
+    "/api/v1/operations/claim": [
+      "post"
+    ],
+    "/api/v1/operations/fleet": [
+      "get"
+    ],
+    "/api/v1/operations/heartbeat": [
+      "post"
+    ],
+    "/api/v1/operations/history": [
+      "get"
+    ],
+    "/api/v1/operations/impact/{agent_id}": [
+      "get"
+    ],
+    "/api/v1/operations/policies": [
+      "post"
+    ],
+    "/api/v1/operations/runbooks": [
+      "post"
+    ],
+    "/api/v1/operations/runbooks/import": [
+      "post"
+    ],
+    "/api/v1/operations/runbooks/{name}/decision": [
+      "post"
+    ],
+    "/api/v1/operations/runbooks/{name}/evidence": [
+      "get"
+    ],
+    "/api/v1/operations/self": [
+      "get"
+    ],
+    "/api/v1/policy": [
+      "get",
+      "post"
+    ],
+    "/api/v1/policy/retention": [
+      "get"
+    ],
+    "/api/v1/policy/{policy_id}": [
+      "delete",
+      "get",
+      "put"
+    ],
+    "/api/v1/provenance/edges": [
+      "post"
+    ],
+    "/api/v1/provenance/executions/{execution_id}": [
+      "get"
+    ],
+    "/api/v1/provenance/executions/{execution_id}/decisions/{decision_id}/evidence": [
+      "get"
+    ],
+    "/api/v1/provenance/executions/{execution_id}/freshness": [
+      "get"
+    ],
+    "/api/v1/provenance/executions/{execution_id}/summary": [
+      "get"
+    ],
+    "/api/v1/provenance/executions/{execution_id}/trace": [
+      "get"
+    ],
+    "/api/v1/provenance/nodes": [
+      "post"
+    ],
+    "/api/v1/providers": [
+      "get"
+    ],
+    "/api/v1/providers/reconciliation/{execution_id}/lookup": [
+      "post"
+    ],
+    "/api/v1/providers/stripe-test/webhook": [
+      "post"
+    ],
+    "/api/v1/receipts/": [
+      "get",
+      "post"
+    ],
+    "/api/v1/receipts/executions/{execution_id}/issue": [
+      "post"
+    ],
+    "/api/v1/receipts/verify": [
+      "post"
+    ],
+    "/api/v1/receipts/{receipt_id}": [
+      "get"
+    ],
+    "/api/v1/receipts/{receipt_id}/export": [
+      "get"
+    ],
+    "/api/v1/receipts/{receipt_id}/merkle-proof": [
+      "get"
+    ],
+    "/api/v1/receipts/{receipt_id}/transparency-proof": [
+      "get"
+    ],
+    "/api/v1/request-override/{log_id}": [
+      "get"
+    ],
+    "/api/v1/runtime/controls": [
+      "get",
+      "put"
+    ],
+    "/api/v1/runtime/events": [
+      "get"
+    ],
+    "/api/v1/runtime/events/{event_id}": [
+      "get"
+    ],
+    "/api/v1/runtime/suspension": [
+      "post"
+    ],
+    "/api/v1/schemas": [
+      "get",
+      "post"
+    ],
+    "/api/v1/sessions/{session_id}/timeline": [
+      "get"
+    ],
+    "/api/v1/teams": [
+      "get",
+      "post"
+    ],
+    "/api/v1/teams/{team_id}": [
+      "delete",
+      "get",
+      "patch"
+    ],
+    "/api/v1/teams/{team_id}/escalation-routes": [
+      "get",
+      "post"
+    ],
+    "/api/v1/teams/{team_id}/escalation-routes/{route_id}": [
+      "delete",
+      "get",
+      "patch"
+    ],
+    "/api/v1/teams/{team_id}/members": [
+      "get",
+      "post"
+    ],
+    "/api/v1/teams/{team_id}/members/{member_id}": [
+      "delete",
+      "patch"
+    ],
+    "/api/v1/teams/{team_id}/notify-test": [
+      "post"
+    ],
+    "/api/v1/traces": [
+      "get"
+    ],
+    "/api/v1/traces/{trace_id}": [
+      "get"
+    ],
+    "/api/v1/transparency/checkpoints/latest": [
+      "get"
+    ],
+    "/api/v1/transparency/checkpoints/{checkpoint_id}": [
+      "get"
+    ],
+    "/api/v1/transparency/checkpoints/{checkpoint_id}/witness": [
+      "post"
+    ],
+    "/api/v1/transparency/receipts/{receipt_id}/attestation": [
+      "post"
+    ],
+    "/api/v1/transparency/receipts/{receipt_id}/bundle": [
+      "get"
+    ],
+    "/api/v1/usage": [
+      "get"
+    ],
+    "/api/v1/verify/batch/{batch_id}": [
+      "get"
+    ],
+    "/api/v1/verify/log/{log_id}": [
+      "get"
+    ],
+    "/api/v1/webhooks": [
+      "get",
+      "post"
+    ],
+    "/api/v1/webhooks/events": [
+      "get"
+    ],
+    "/api/v1/webhooks/{webhook_id}": [
+      "delete"
+    ],
+    "/api/v1/workspaces": [
+      "get",
+      "post"
+    ],
+    "/api/v1/workspaces/{workspace_id}": [
+      "delete",
+      "get"
+    ]
+  }
+}

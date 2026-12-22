@@ -20,6 +20,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
+    from blocklog.async_client import AsyncBlocklogClient
     from blocklog.client import BlocklogClient
 
 
@@ -84,12 +85,10 @@ class ApprovalClient:
         if metadata is not None:
             payload["metadata"] = metadata
 
-        return self._client.retry.run(
-            lambda: self._client.transport.request(
-                "POST",
-                "/hitl/request",
-                json=payload,
-            )
+        return self._client.transport.request(
+            "POST",
+            "/hitl/request",
+            json=payload,
         )
 
     def reject(
@@ -117,9 +116,7 @@ class ApprovalClient:
         if decision_id is not None:
             payload["decision_id"] = decision_id
 
-        return self._client.retry.run(
-            lambda: self._client.transport.request("POST", "/hitl/reject", json=payload)
-        )
+        return self._client.transport.request("POST", "/hitl/reject", json=payload)
 
     def escalate(
         self,
@@ -139,16 +136,14 @@ class ApprovalClient:
         reason:
             Explanation for the escalation.
         """
-        return self._client.retry.run(
-            lambda: self._client.transport.request(
-                "POST",
-                "/hitl/escalate",
-                json={
-                    "current_reviewer": from_reviewer,
-                    "escalation_target": to_reviewer,
-                    "escalation_reason": reason,
-                },
-            )
+        return self._client.transport.request(
+            "POST",
+            "/hitl/escalate",
+            json={
+                "current_reviewer": from_reviewer,
+                "escalation_target": to_reviewer,
+                "escalation_reason": reason,
+            },
         )
 
     def list_overrides(self) -> list[dict[str, Any]]:
@@ -191,3 +186,88 @@ class ApprovalClient:
         return self._client.retry.run(
             lambda: self._client.transport.request("GET", "/hitl/audit-trail")
         )
+
+
+class AsyncApprovalClient:
+    """Asynchronous approval operations."""
+
+    def __init__(self, client: AsyncBlocklogClient) -> None:
+        self._client = client
+
+    async def request(
+        self,
+        decision_id: str | None = None,
+        *,
+        reason: str,
+        reviewer: str | None = None,
+        log_id: str | None = None,
+        metadata: dict[str, Any] | None = None,
+    ) -> dict[str, Any]:
+        """Request human approval for a decision or log entry."""
+        payload: dict[str, Any] = {"reason": reason}
+        if decision_id is not None:
+            payload["decision_id"] = decision_id
+        if reviewer is not None:
+            payload["reviewer"] = reviewer
+        if log_id is not None:
+            payload["log_id"] = log_id
+        if metadata is not None:
+            payload["metadata"] = metadata
+
+        return await self._client.transport.request(
+            "POST",
+            "/hitl/request",
+            json=payload,
+        )
+
+
+    async def reject(
+        self,
+        reviewer: str,
+        *,
+        reason: str,
+        decision_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Record that a reviewer has rejected a decision."""
+        payload: dict[str, Any] = {
+            "reviewer": reviewer,
+            "rejection_reason": reason,
+        }
+        if decision_id is not None:
+            payload["decision_id"] = decision_id
+
+        return await self._client.transport.request("POST", "/hitl/reject", json=payload)
+
+
+    async def escalate(
+        self,
+        from_reviewer: str,
+        to_reviewer: str,
+        *,
+        reason: str,
+    ) -> dict[str, Any]:
+        """Escalate an approval request to a different reviewer."""
+        return await self._client.transport.request(
+            "POST",
+            "/hitl/escalate",
+            json={
+                "current_reviewer": from_reviewer,
+                "escalation_target": to_reviewer,
+                "escalation_reason": reason,
+            },
+        )
+
+
+    async def list_overrides(self) -> list[dict[str, Any]]:
+        """Return all HITL override records for the company."""
+        return await self._client._get('/hitl/overrides')
+
+
+    async def get_override(self, override_id: int) -> dict[str, Any]:
+        """Fetch a specific HITL override record."""
+        return await self._client._get(f'/hitl/overrides/{override_id}')
+
+
+    async def audit_trail(self) -> list[dict[str, Any]]:
+        """Return the full HITL audit trail for the company."""
+        return await self._client._get('/hitl/audit-trail')

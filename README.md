@@ -1,6 +1,6 @@
 <div align="center">
   <h1>Official Python SDK for Blocklog</h1>
-  <p><strong>Trust Infrastructure for AI Agents — Verifiable Execution Evidence for Consequential AI Agent Actions.</strong></p>
+  <p><strong>Run AI agents in production.</strong></p>
 
   [![Python 3.10+](https://img.shields.io/badge/python-3.10+-blue.svg)](https://www.python.org/downloads/)
   ![CI](https://github.com/blockloglabs/blocklog-python-sdk/actions/workflows/ci.yml/badge.svg)
@@ -11,14 +11,14 @@
 
 ---
 
-Blocklog Python SDK is the official Python client for Blocklog. It enables AI agent applications to capture consequential execution events, issue cryptographically verifiable execution receipts, and verify execution integrity independently without trusting the application or backend.
+Connect Python agents to Blocklog to register agents, record runtime activity, submit governed actions, and verify execution evidence offline. The SDK works alongside your application and its agent framework.
 
 ## Features
 
 - **Verifiable Execution Evidence**: Capture consequential agent actions, issue authoritative cryptographic receipts, and export verifiable proof bundles (`CAPTURE → PROVE → VERIFY`).
 - **Cryptographic Verification**: Ed25519 asymmetric execution receipt signing, RFC 6962 Merkle tree proofs, and standalone offline receipt verification without calling back to the backend.
 - **Execution Governance**: Pre-flight authorization tokens, human-in-the-loop (HITL) approval gates, and deterministic token consumption.
-- **Audit Evidence**: Generate tamper-evident execution evidence to support SOC 2, ISO 27001, HIPAA, and regulatory compliance audits.
+- **Operations**: Discover registered agents, query execution and incident records, and deliver telemetry with bounded local buffering.
 - **Integrations**: Auto-instrumentation for LangChain, LangGraph, OpenAI, and LiteLLM.
 
 ---
@@ -76,6 +76,12 @@ Consumption queues a worker action. Local callbacks and consequential tool decor
 For advanced tracing, Blocklog provides decorators (`@blocklog.agent`, `@blocklog.tool`) to automatically capture inputs and outputs within a shared execution context.
 
 ---
+
+## Buffered telemetry and runtime controls
+
+Both clients support explicit lifecycle management, bounded telemetry batching, an
+optional SQLite spool, and agent registry access. See [the production guide](docs/production.md)
+for delivery guarantees, permission requirements, and recovery.
 
 ## Authentication
 
@@ -272,3 +278,34 @@ pytest tests/ -v
 ## License
 
 This project is licensed under the MIT License - see the [LICENSE](LICENSE) file for details.
+
+## Provider reconciliation
+
+Use `client.executions.reconciliation(execution_id)` with a workspace owner or admin API key.
+Keep operator credentials outside agents. The read-only endpoint
+`GET /api/v1/executions/{execution_id}/reconciliation` reports dispatch and
+recovery separately. An agent key gets HTTP 403. A missing execution or
+dispatch gets HTTP 404.
+
+Check `execution_status` for the outcome. A `resolved` lookup can report
+failure or interruption. Neither `not_required` nor a provider handoff
+establishes success. While `pending` or `looking_up`, allow recovery to
+continue. Escalate `manual_review` to an operator with access to provider
+records. Never repeat an action because its outcome is unknown.
+
+### Governed model calls
+
+Use the same registered agent credential that created the active execution. Keep the UUID for history lookup after a timeout. The sync and async APIs use identical request types.
+
+```python
+from uuid import uuid4
+from blocklog.api.model_gateway import InferenceRequest
+
+routes = client.models.list()
+request = InferenceRequest(request_id=uuid4(), execution_id=execution_id,
+                           profile="local-embed", operation="embed", input="Synthetic text")
+result = client.models.infer(request)
+attempts = client.models.history(request.request_id)
+```
+
+The operator must configure the profile. Calls use complete responses. With an async client, await each method. No fallback is requested unless you pass fallback_profiles. Inspect history before taking any action after an uncertain response.

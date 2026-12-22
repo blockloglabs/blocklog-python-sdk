@@ -25,13 +25,37 @@ jobs:
         python -m pip install --upgrade pip
         pip install build twine
     
+    - name: Validate release version
+      run: |
+        python - <<'PYTHON'
+        import os
+        import tomllib
+
+        with open("pyproject.toml", "rb") as project:
+            version = tomllib.load(project)["project"]["version"]
+        assert os.environ["GITHUB_REF_NAME"] == f"v{version}", "Release tag must match project version"
+        PYTHON
+
+    - name: Run release checks
+      run: |
+        python scripts/check_api_contract.py scripts/backend_route_snapshot.json
+        python -m pytest -q
+
     - name: Build package
       run: |
+        export SOURCE_DATE_EPOCH="$(git show -s --format=%ct HEAD)"
         python -m build
     
     - name: Check package
       run: |
-        twine check dist/*
+        twine check --strict dist/*
+
+    - name: Verify installed wheel
+      run: |
+        python -m venv "$RUNNER_TEMP/blocklog-wheel"
+        "$RUNNER_TEMP/blocklog-wheel/bin/pip" install dist/*.whl
+        cd "$RUNNER_TEMP"
+        blocklog-wheel/bin/python -I -c 'from importlib.resources import files; from blocklog import BlocklogClient; assert files("blocklog").joinpath("py.typed").is_file()'
     
     - name: Upload build artifacts
       uses: actions/upload-artifact@v4
@@ -42,15 +66,11 @@ jobs:
   publish:
     needs: build
     runs-on: ubuntu-latest
-    
+    environment: pypi
+    permissions:
+      id-token: write
+
     steps:
-    - uses: actions/checkout@v4
-    
-    - name: Set up Python
-      uses: actions/setup-python@v5
-      with:
-        python-version: "3.11"
-    
     - name: Download build artifacts
       uses: actions/download-artifact@v4
       with:
@@ -60,4 +80,4 @@ jobs:
     - name: Publish to PyPI
       uses: pypa/gh-action-pypi-publish@release/v1
       with:
-        password: ${{ secrets.PYPI_API_TOKEN }}
+        attestations: true

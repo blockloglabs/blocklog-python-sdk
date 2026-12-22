@@ -24,6 +24,8 @@ from cryptography.hazmat.primitives.asymmetric import ed25519
 
 from blocklog.signing.canonical import canonical_encode, sha256_hex
 
+_MAX_RECEIPT_JSON_BYTES = 16 * 1024 * 1024
+
 _ATTACHED_FIELDS = {
     "metadata",
     "created_at",
@@ -481,7 +483,14 @@ class ReceiptVerifier:
         return result
 
     def verify_receipt_json(self, receipt_json: str, **kwargs) -> VerificationResult:
+        if not isinstance(receipt_json, str):
+            return VerificationResult().add_error("Receipt JSON must be a string")
         try:
+            if (
+                len(receipt_json) > _MAX_RECEIPT_JSON_BYTES
+                or len(receipt_json.encode("utf-8")) > _MAX_RECEIPT_JSON_BYTES
+            ):
+                return VerificationResult().add_error("Receipt JSON exceeds the 16 MiB limit")
             data = json.loads(
                 receipt_json,
                 object_pairs_hook=_unique_object,
@@ -520,8 +529,14 @@ def verify_receipt_file(
     verify_signature: bool = True,
     verify_merkle: bool = True,
 ) -> dict[str, Any]:
-    with open(filepath, "r", encoding="utf-8") as f:
-        receipt_json = f.read()
+    with open(filepath, "rb") as receipt:
+        encoded = receipt.read(_MAX_RECEIPT_JSON_BYTES + 1)
+    if len(encoded) > _MAX_RECEIPT_JSON_BYTES:
+        return VerificationResult().add_error("Receipt JSON exceeds the 16 MiB limit").to_dict()
+    try:
+        receipt_json = encoded.decode("utf-8")
+    except UnicodeDecodeError:
+        return VerificationResult().add_error("Receipt file must contain UTF-8 JSON").to_dict()
     return verify_receipt_standalone(
         receipt_json,
         public_key=public_key,

@@ -4,17 +4,14 @@ import contextvars
 import inspect
 import time
 import uuid
+import warnings
+from collections import deque
 from collections.abc import AsyncIterator, Callable, Iterable, Iterator
 from datetime import datetime, timezone
+from threading import RLock
 from typing import Any
 
-# In-process contextvar for linking a streamed/nested OpenAI call to whatever
-# Blocklog span is "current" when it starts. This is separate from
-# blocklog.context.vars (which carries trace_id/session_id/workflow_id) —
-# this one only tracks span_id parentage for causality_type chains.
-_current_span_id: contextvars.ContextVar[uuid.UUID | None] = contextvars.ContextVar(
-    "blocklog_openai_span_id", default=None
-)
+_patch_lock = RLock()
 
 
 class BlocklogOpenAIInstrumentation:
@@ -30,16 +27,31 @@ class BlocklogOpenAIInstrumentation:
     def __init__(self, client, *, source: str = "openai") -> None:
         self.client = client
         self.source = source
+        self._current_span_id: contextvars.ContextVar[uuid.UUID | None] = contextvars.ContextVar(
+            "blocklog_openai_span_id", default=None,
+        )
+        self._patches: list[tuple[Any, str, Callable, Callable, bool]] = []
 
     # ---------- public API ----------
 
-    def instrument_globally(self) -> None:
+    def instrument_globally(self, *, single_tenant: bool) -> None:
         """Patch the OpenAI SDK's resource classes directly, so every
         `OpenAI()` / `AsyncOpenAI()` instance created anywhere in the
         process — including ones already constructed — is instrumented.
         This mirrors `instrument_langchain(client)` / `instrument_langgraph(client)`,
         which also don't require you to hand in an SDK instance.
         """
+        if not single_tenant:
+            raise ValueError("Global OpenAI instrumentation requires a single-tenant process")
+        with _patch_lock:
+            start = len(self._patches)
+            try:
+                self._instrument_global_resources()
+            except Exception:
+                self._restore_patches(start)
+                raise
+
+    def _instrument_global_resources(self) -> None:
         patched_any = False
 
         try:
@@ -76,13 +88,51 @@ class BlocklogOpenAIInstrumentation:
         log calls made through one client but not another). Returns the
         same instance for chaining.
         """
-        self._patch_instance_endpoint(
-            openai_client, ("chat", "completions"), event_prefix="agent.model"
-        )
-        self._patch_instance_endpoint(
-            openai_client, ("responses",), event_prefix="agent.model"
-        )
+        with _patch_lock:
+            start = len(self._patches)
+            try:
+                self._patch_instance_endpoint(
+                    openai_client, ("chat", "completions"), event_prefix="agent.model"
+                )
+                self._patch_instance_endpoint(
+                    openai_client, ("responses",), event_prefix="agent.model"
+                )
+            except Exception:
+                self._restore_patches(start)
+                raise
         return openai_client
+
+    def uninstrument(self) -> None:
+        """Restore methods installed by this instrumentation instance."""
+        with _patch_lock:
+            self._restore_patches(0)
+
+    def _restore_patches(self, start: int) -> None:
+        for target, method, original, wrapped, had_local in reversed(self._patches[start:]):
+            if getattr(target, method, None) is wrapped:
+                if had_local:
+                    setattr(target, method, original)
+                else:
+                    delattr(target, method)
+        del self._patches[start:]
+
+    def _install_patch(
+        self, target: Any, method: str, original: Callable, event_prefix: str,
+    ) -> None:
+        owner = getattr(original, "_blocklog_instrumentation", None)
+        if owner is not None:
+            if owner.client is not self.client:
+                raise RuntimeError("This OpenAI resource is already bound to another Blocklog client")
+            return
+        if getattr(original, "_blocklog_wrapped", False):
+            raise RuntimeError("This OpenAI resource already has a legacy Blocklog wrapper")
+        wrap = self._wrap_async if _is_coroutine_function(original) else self._wrap_sync
+        wrapped = wrap(original, event_prefix=event_prefix)
+        wrapped._blocklog_wrapped = True  # type: ignore[attr-defined]
+        wrapped._blocklog_instrumentation = self  # type: ignore[attr-defined]
+        had_local = method in vars(target)
+        setattr(target, method, wrapped)
+        self._patches.append((target, method, original, wrapped, had_local))
 
     # ---------- patching: class-level (global) ----------
 
@@ -92,16 +142,7 @@ class BlocklogOpenAIInstrumentation:
         original = getattr(cls, method_name, None)
         if original is None:
             return
-        if getattr(original, "_blocklog_wrapped", False):
-            return  # already instrumented, avoid double-wrapping
-
-        if _is_coroutine_function(original):
-            wrapped = self._wrap_async(original, event_prefix=event_prefix)
-        else:
-            wrapped = self._wrap_sync(original, event_prefix=event_prefix)
-
-        wrapped._blocklog_wrapped = True  # type: ignore[attr-defined]
-        setattr(cls, method_name, wrapped)
+        self._install_patch(cls, method_name, original, event_prefix)
 
     # ---------- patching: instance-level (scoped) ----------
 
@@ -117,17 +158,7 @@ class BlocklogOpenAIInstrumentation:
         if not hasattr(target, "create"):
             return
 
-        original_create = target.create
-        if getattr(original_create, "_blocklog_wrapped", False):
-            return
-
-        if _is_coroutine_function(original_create):
-            wrapped = self._wrap_async(original_create, event_prefix=event_prefix)
-        else:
-            wrapped = self._wrap_sync(original_create, event_prefix=event_prefix)
-
-        wrapped._blocklog_wrapped = True  # type: ignore[attr-defined]
-        target.create = wrapped
+        self._install_patch(target, "create", target.create, event_prefix)
 
     # ---------- the actual wrapping logic (shared by both patch modes) ----------
     #
@@ -141,35 +172,35 @@ class BlocklogOpenAIInstrumentation:
     def _wrap_sync(self, original_create: Callable, *, event_prefix: str) -> Callable:
         def wrapped(*args, **kwargs):
             run_id = uuid.uuid4()
-            parent_run_id = _current_span_id.get()
+            parent_run_id = self._current_span_id.get()
             stream = bool(kwargs.get("stream", False))
 
             self._emit_start(
                 event_prefix, kwargs, run_id=run_id, parent_run_id=parent_run_id
             )
-            token = _current_span_id.set(run_id)
+            token = self._current_span_id.set(run_id)
             start = time.monotonic()
 
             try:
                 result = original_create(*args, **kwargs)
             except BaseException as error:
-                _current_span_id.reset(token)
+                self._current_span_id.reset(token)
                 self._emit_error(
                     event_prefix, error, run_id=run_id, parent_run_id=parent_run_id
                 )
                 raise
 
+            self._current_span_id.reset(token)
             if stream:
                 return self._consume_sync_stream(
                     result,
                     run_id=run_id,
                     parent_run_id=parent_run_id,
                     start=start,
-                    token=token,
+                    event_context=contextvars.copy_context(),
                     event_prefix=event_prefix,
                 )
 
-            _current_span_id.reset(token)
             self._emit_end(
                 event_prefix,
                 result,
@@ -184,35 +215,35 @@ class BlocklogOpenAIInstrumentation:
     def _wrap_async(self, original_create: Callable, *, event_prefix: str) -> Callable:
         async def wrapped(*args, **kwargs):
             run_id = uuid.uuid4()
-            parent_run_id = _current_span_id.get()
+            parent_run_id = self._current_span_id.get()
             stream = bool(kwargs.get("stream", False))
 
             self._emit_start(
                 event_prefix, kwargs, run_id=run_id, parent_run_id=parent_run_id
             )
-            token = _current_span_id.set(run_id)
+            token = self._current_span_id.set(run_id)
             start = time.monotonic()
 
             try:
                 result = await original_create(*args, **kwargs)
             except BaseException as error:
-                _current_span_id.reset(token)
+                self._current_span_id.reset(token)
                 self._emit_error(
                     event_prefix, error, run_id=run_id, parent_run_id=parent_run_id
                 )
                 raise
 
+            self._current_span_id.reset(token)
             if stream:
                 return self._consume_async_stream(
                     result,
                     run_id=run_id,
                     parent_run_id=parent_run_id,
                     start=start,
-                    token=token,
+                    event_context=contextvars.copy_context(),
                     event_prefix=event_prefix,
                 )
 
-            _current_span_id.reset(token)
             self._emit_end(
                 event_prefix,
                 result,
@@ -233,25 +264,26 @@ class BlocklogOpenAIInstrumentation:
         run_id: uuid.UUID,
         parent_run_id: uuid.UUID | None,
         start: float,
-        token: contextvars.Token[uuid.UUID | None],
+        event_context: contextvars.Context,
         event_prefix: str,
     ) -> Iterator[Any]:
-        chunks: list[Any] = []
+        chunks: deque[Any] = deque(maxlen=50)
+        chunk_count = 0
         try:
             for chunk in stream_obj:
+                chunk_count += 1
                 chunks.append(chunk)
                 yield chunk
         except BaseException as error:
-            _current_span_id.reset(token)
-            self._emit_error(
-                event_prefix, error, run_id=run_id, parent_run_id=parent_run_id
+            event_context.run(
+                self._emit_error, event_prefix, error, run_id=run_id, parent_run_id=parent_run_id
             )
             raise
         else:
-            _current_span_id.reset(token)
-            self._emit_end(
-                event_prefix,
-                _aggregate_stream_chunks(chunks),
+            event_context.run(
+                self._emit_end, event_prefix,
+                {**_aggregate_stream_chunks(list(chunks)), "chunk_count": chunk_count,
+                 "captured_chunk_count": len(chunks)},
                 run_id=run_id,
                 parent_run_id=parent_run_id,
                 duration_s=time.monotonic() - start,
@@ -265,25 +297,26 @@ class BlocklogOpenAIInstrumentation:
         run_id: uuid.UUID,
         parent_run_id: uuid.UUID | None,
         start: float,
-        token: contextvars.Token[uuid.UUID | None],
+        event_context: contextvars.Context,
         event_prefix: str,
     ) -> AsyncIterator[Any]:
-        chunks: list[Any] = []
+        chunks: deque[Any] = deque(maxlen=50)
+        chunk_count = 0
         try:
             async for chunk in stream_obj:
+                chunk_count += 1
                 chunks.append(chunk)
                 yield chunk
         except BaseException as error:
-            _current_span_id.reset(token)
-            self._emit_error(
-                event_prefix, error, run_id=run_id, parent_run_id=parent_run_id
+            event_context.run(
+                self._emit_error, event_prefix, error, run_id=run_id, parent_run_id=parent_run_id
             )
             raise
         else:
-            _current_span_id.reset(token)
-            self._emit_end(
-                event_prefix,
-                _aggregate_stream_chunks(chunks),
+            event_context.run(
+                self._emit_end, event_prefix,
+                {**_aggregate_stream_chunks(list(chunks)), "chunk_count": chunk_count,
+                 "captured_chunk_count": len(chunks)},
                 run_id=run_id,
                 parent_run_id=parent_run_id,
                 duration_s=time.monotonic() - start,
@@ -359,25 +392,21 @@ class BlocklogOpenAIInstrumentation:
 
 
 def instrument_openai(
-    client, openai_client: Any | None = None, *, source: str = "openai"
+    client, openai_client: Any | None = None, *, source: str = "openai", single_tenant: bool = False,
 ) -> Any:
-    """Instrument the OpenAI SDK so chat completions / responses calls emit
-    Blocklog events.
-
-    With no `openai_client` argument (the common case — matches
-    `client.instrument_langchain()`), this patches the SDK's resource
-    classes directly, so every `OpenAI()` / `AsyncOpenAI()` (and
-    `AzureOpenAI()`, which subclasses it) instance is instrumented
-    automatically, including ones already constructed.
-
-    Pass a specific `openai_client` instance if you only want that one
-    client logged (e.g. in tests, or when only some of several clients
-    in your process should be tracked). Returns that instance for chaining.
-    """
+    """Instrument one OpenAI client or explicitly enable single-tenant global instrumentation."""
+    if openai_client is None and not single_tenant:
+        warnings.warn(
+            "Implicit global OpenAI instrumentation is disabled. Pass an OpenAI instance or "
+            "explicitly set single_tenant=True in a single-tenant process.",
+            FutureWarning,
+            stacklevel=2,
+        )
+        return None
     instrumentation = BlocklogOpenAIInstrumentation(client, source=source)
     if openai_client is not None:
         return instrumentation.instrument_instance(openai_client)
-    instrumentation.instrument_globally()
+    instrumentation.instrument_globally(single_tenant=single_tenant)
     return None
 
 

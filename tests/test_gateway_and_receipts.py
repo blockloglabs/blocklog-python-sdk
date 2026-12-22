@@ -274,3 +274,17 @@ def test_local_callback_is_rejected_before_submission(mock_client):
         )
     action.assert_not_called()
     mock_client.execution_gateway.authorize.assert_not_called()
+
+
+def test_offline_verifier_bounds_json_and_rejects_non_utf8(tmp_path, monkeypatch):
+    from blocklog.api import receipt_verifier
+
+    monkeypatch.setattr(receipt_verifier, "_MAX_RECEIPT_JSON_BYTES", 10)
+    result = receipt_verifier.ReceiptVerifier().verify_receipt_json("é" * 6)
+    assert result.successful is False
+    assert "limit" in result.errors[0]
+    path = tmp_path / "receipt.json"
+    path.write_bytes(b"x" * 11)
+    assert "limit" in receipt_verifier.verify_receipt_file(str(path))["errors"][0]
+    path.write_bytes(b"\x80")
+    assert "UTF-8" in receipt_verifier.verify_receipt_file(str(path))["errors"][0]

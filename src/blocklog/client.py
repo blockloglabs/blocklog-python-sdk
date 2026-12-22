@@ -1,42 +1,116 @@
 from __future__ import annotations
 
+import json
 import logging
+from hashlib import sha256
+from threading import RLock
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
+from typing_extensions import Self
+
+from blocklog.api.agents import AgentsClient
 from blocklog.api.approval import ApprovalClient
 from blocklog.api.auth import AuthClient
 from blocklog.api.compliance import ComplianceClient
+from blocklog.api.contextra import ContextraClient
 from blocklog.api.decisions import DecisionsClient
 from blocklog.api.execution_gateway import ExecutionGatewayClient
 from blocklog.api.executions import ExecutionsAPI
 from blocklog.api.incidents import IncidentsClient
+from blocklog.api.model_gateway import ModelGatewayClient
+from blocklog.api.operations import OperationsClient
 from blocklog.api.receipt_verification import ReceiptVerificationClient
 from blocklog.api.replay import ReplayClient
 from blocklog.api.teams import TeamsClient
 from blocklog.api.traces import TracesClient
 from blocklog.api.verify import VerifyClient
-from blocklog.batching.buffer import EventBuffer
+from blocklog.batching.buffer import (
+    EventBuffer,
+    QueueHealth,
+    validate_batch_acknowledgement,
+)
 from blocklog.config import BlocklogConfig
 from blocklog.context.managers import agent_session
 from blocklog.context.vars import get_context
-from blocklog.integrations.langchain import instrument_langchain
-from blocklog.integrations.langgraph import instrument_langgraph
-from blocklog.integrations.litellm import instrument_litellm
-from blocklog.integrations.openai_agents import instrument_openai
+from blocklog.exceptions import EventQueueError
 from blocklog.middleware.hooks import apply_hooks
 from blocklog.models.events import EventEnvelope
-from blocklog.models.responses import IngestResponse
+from blocklog.models.responses import (
+    CredentialEventScope,
+    IngestResponse,
+    validate_event_acknowledgement,
+)
 from blocklog.signing.ed25519 import hash_sign
+from blocklog.signing.event_attestation import attest_event
 from blocklog.transport.httpx_sync import SyncTransport
 from blocklog.transport.retry import RetryPolicy
 
 if TYPE_CHECKING:
+    from httpx import BaseTransport
+
     from blocklog.integrations.langchain import BlocklogLangChainCallbackHandler
     from blocklog.integrations.langgraph import BlocklogLangGraphCallbackHandler
     from blocklog.integrations.litellm import BlocklogLiteLLMCallbackHandler
+    from blocklog.integrations.openai_agents import BlocklogOpenAIInstrumentation
 
 logger = logging.getLogger("blocklog")
+
+
+def _submission_params(
+    action_type: str, processor: str, action_fn: Any, amount_minor: int,
+    currency: str, destination: str | None, subject_reference: str,
+    idempotency_key: str | None,
+) -> dict[str, Any]:
+    if action_fn is not None:
+        from blocklog.exceptions import AuthorizationError
+
+        raise AuthorizationError(
+            "Local callbacks are disabled. Configure a trusted worker adapter "
+            "and submit without action_fn."
+        )
+    return {
+        "processor": processor, "action_type": action_type, "amount_minor": amount_minor,
+        "currency": currency, "destination": destination,
+        "idempotency_key": idempotency_key or f"blk_act_{uuid4().hex}",
+        "subject_reference": subject_reference,
+    }
+
+
+def _authorization_failure(authorization: dict[str, Any]) -> dict[str, Any] | None:
+    outcome = authorization.get("outcome", {})
+    decision = outcome.get("decision")
+    if decision == "APPROVED" and authorization.get("token"):
+        return None
+    return {
+        "executed": False,
+        "status": "DENIED" if decision == "DENIED" else "WAITING_FOR_APPROVAL",
+        "decision": decision, "authorization": authorization,
+        "reasons": outcome.get("reasons", []),
+    }
+
+
+def _verified_execution_id(authorization: dict[str, Any], verification: dict[str, Any]) -> str | None:
+    original = authorization.get("execution_id")
+    verified = verification.get("execution_id")
+    if verification.get("authorized") is not True or verification.get("shadow_mode"):
+        return None
+    if original and verified and original != verified:
+        return None
+    return verified or original or None
+
+
+def _submission_result(execution_id: str, consumption: dict[str, Any]) -> dict[str, Any]:
+    if consumption.get("newly_consumed") is not True:
+        return {
+            "executed": False, "status": "CONSUMPTION_NOT_CONFIRMED",
+            "execution_id": execution_id, "consumption": consumption,
+        }
+    return {
+        "executed": False, "status": "SUBMITTED", "execution_id": execution_id, "output": None,
+        "token_consumed": True, "consumption": consumption, "receipt": None, "receipt_id": None,
+        "verified": None, "verification": None,
+    }
 
 
 class _BaseBlocklogClient:
@@ -44,8 +118,24 @@ class _BaseBlocklogClient:
 
     def __init__(self, config: BlocklogConfig | None = None, **kwargs: Any) -> None:
         self.config = config or BlocklogConfig(**kwargs)
+        if self.config.event_queue_agent_scope and (
+            not self.config.event_queue_path or self.config.event_queue_encryption_key is None
+        ):
+            raise EventQueueError("Agent-scoped event queues require an encrypted SQLite spool")
+        self._authorized_event_scope: tuple[str, str] | None = None
         self.retry = RetryPolicy(max_retries=self.config.max_retries)
-        self.buffer = EventBuffer(batch_size=self.config.batch_size)
+        self.buffer = EventBuffer(
+            batch_size=self.config.batch_size,
+            max_events=self.config.event_queue_max_events,
+            max_bytes=self.config.event_queue_max_bytes,
+            path=self.config.event_queue_path,
+            encryption_key=(
+                self.config.event_queue_encryption_key.get_secret_value()
+                if self.config.event_queue_encryption_key is not None else None
+            ),
+            database_max_bytes=self.config.event_queue_database_max_bytes,
+            retention_seconds=self.config.event_queue_retention_seconds,
+        )
         self.hooks: list[Any] = []
         self.trust = ReceiptVerificationClient()
 
@@ -60,12 +150,12 @@ class _BaseBlocklogClient:
 
         Prefer the ``@blocklog.agent`` decorator for new code.
         """
-        return agent_session(agent_id=agent_id, source=source, workflow_id=workflow_id)
+        return agent_session(agent_id=agent_id, source=source, workflow_id=workflow_id, owner=self)
 
     def _build_event(
         self, *, event_type: str, payload: dict[str, Any], **kwargs: Any
     ) -> EventEnvelope:
-        context = get_context()
+        context = get_context(owner=self)
         event = EventEnvelope(
             event_type=event_type,
             payload=payload,
@@ -113,7 +203,12 @@ class _BaseBlocklogClient:
             "agent_metadata": envelope.agent_metadata,
         }
         payload = apply_hooks(payload, self.hooks)
-        if self.config.signing_key:
+        if self.config.event_redact_fields:
+            for field in ("data", "agent_metadata"):
+                payload[field] = self._redact_event_value(payload.get(field))
+        if self.config.event_attestation is not None:
+            attest_event(payload, self.config.event_attestation)
+        elif self.config.signing_key:
             alg = getattr(self.config, "signing_algorithm", "ed25519")
             payload["log_signature"] = hash_sign(
                 payload,
@@ -124,6 +219,45 @@ class _BaseBlocklogClient:
             if getattr(self.config, "key_id", None):
                 payload["key_id"] = self.config.key_id
         return payload
+
+    def _redact_event_value(self, value: Any) -> Any:
+        if isinstance(value, dict):
+            return {
+                key: "[REDACTED]" if key in self.config.event_redact_fields
+                else self._redact_event_value(item)
+                for key, item in value.items()
+            }
+        if isinstance(value, (list, tuple)):
+            return [self._redact_event_value(item) for item in value]
+        return value
+
+    def _credential_fingerprint(self) -> str:
+        transport = self.transport
+        value = json.dumps([transport.base_url, transport.api_key, transport.access_token])
+        return sha256(value.encode()).hexdigest()
+
+    def _event_scope(self) -> str:
+        fingerprint = self._credential_fingerprint()
+        if not self.config.event_queue_agent_scope:
+            return fingerprint
+        binding = self._authorized_event_scope
+        if binding is None or binding[0] != fingerprint:
+            raise EventQueueError("Bind the current agent credential before accessing this event spool")
+        return binding[1]
+
+    def _resolve_event_scope(self, identity: CredentialEventScope, fingerprint: str) -> str:
+        if fingerprint != self._credential_fingerprint():
+            raise EventQueueError("Credential changed while resolving the event spool scope")
+        attestation = self.config.event_attestation
+        if attestation and (identity.tenant_id, identity.agent_id) != (
+            attestation.tenant_id, attestation.agent_id,
+        ):
+            raise EventQueueError("Authenticated agent does not match the configured event attestation")
+        value = json.dumps([
+            "blocklog.agent-event-spool.v1", self.transport.base_url,
+            identity.tenant_id, str(identity.agent_id), identity.environment,
+        ])
+        return sha256(value.encode()).hexdigest()
 
     @staticmethod
     def _idempotency_key(envelope: EventEnvelope) -> str:
@@ -184,7 +318,13 @@ class BlocklogClient(_BaseBlocklogClient):
         Layer 2 client for gateway features (risk, auth, consumption).
     """
 
-    def __init__(self, config: BlocklogConfig | None = None, **kwargs: Any) -> None:
+    def __init__(
+        self,
+        config: BlocklogConfig | None = None,
+        *,
+        http_transport: BaseTransport | None = None,
+        **kwargs: Any,
+    ) -> None:
         super().__init__(config, **kwargs)
         self.transport = SyncTransport(
             base_url=self.config.base_url,
@@ -192,12 +332,20 @@ class BlocklogClient(_BaseBlocklogClient):
             access_token=self.config.access_token,
             timeout=self.config.timeout,
             debug=self.config.debug,
+            propagate_trace_context=self.config.propagate_trace_context,
+            http_transport=http_transport,
         )
+
+        self._event_lock = RLock()
 
         logger.debug("Client initialized")
 
         # ── Layer 2 domain sub-clients ────────────────────────────────
+        self.agents = AgentsClient(self)
         self.decisions = DecisionsClient(self)
+        self.contextra = ContextraClient(self)
+        self.operations = OperationsClient(self)
+        self.models = ModelGatewayClient(self)
         self.incidents = IncidentsClient(self)
         self.approval = ApprovalClient(self)
         self.replay = ReplayClient(self)
@@ -220,8 +368,9 @@ class BlocklogClient(_BaseBlocklogClient):
         return cls(BlocklogConfig.from_env())
 
     def set_access_token(self, token: str) -> BlocklogClient:
-        self.transport.set_access_token(token)
-        self.config.access_token = token
+        with self._event_lock:
+            self.transport.set_access_token(token)
+            self.config.access_token = token
         return self
 
     def add_hook(self, hook) -> BlocklogClient:
@@ -229,33 +378,36 @@ class BlocklogClient(_BaseBlocklogClient):
         self.hooks.append(hook)
         return self
 
-    def session(
-        self,
-        *,
-        agent_id: str | None = None,
-        source: str = "python-sdk",
-        workflow_id=None,
-    ):
-        """Open an ``agent_session`` context manager (backward-compatible).
+    def instrument_openai(self, provider_client: Any) -> BlocklogOpenAIInstrumentation:
+        """Instrument one explicitly owned OpenAI client and return its teardown handle."""
+        from blocklog.integrations.openai_agents import BlocklogOpenAIInstrumentation
 
-        Prefer the ``@blocklog.agent`` decorator for new code.
-        """
-        return agent_session(agent_id=agent_id, source=source, workflow_id=workflow_id)
+        instrumentation = BlocklogOpenAIInstrumentation(self)
+        instrumentation.instrument_instance(provider_client)
+        return instrumentation
 
-    def instrument_openai_agents(self) -> BlocklogClient:
-        """Auto-instrument the OpenAI Agents SDK."""
-        return instrument_openai(self)
+    def instrument_openai_agents(self, *, single_tenant: bool = False) -> None:
+        """Legacy OpenAI Python adapter for explicitly single-tenant processes."""
+        from blocklog.integrations.openai_agents import instrument_openai
+
+        instrument_openai(self, single_tenant=single_tenant)
 
     def instrument_litellm(self) -> BlocklogLiteLLMCallbackHandler:
         """Auto-instrument LiteLLM."""
+        from blocklog.integrations.litellm import instrument_litellm
+
         return instrument_litellm(self)
 
     def instrument_langchain(self) -> BlocklogLangChainCallbackHandler:
         """Auto-instrument LangChain."""
+        from blocklog.integrations.langchain import instrument_langchain
+
         return instrument_langchain(self)
 
     def instrument_langgraph(self) -> BlocklogLangGraphCallbackHandler:
         """Auto-instrument LangGraph."""
+        from blocklog.integrations.langgraph import instrument_langgraph
+
         return instrument_langgraph(self)
 
     # ── Low-level event ingest (Layer 3) ─────────────────────────────
@@ -267,8 +419,13 @@ class BlocklogClient(_BaseBlocklogClient):
         envelope = self._build_event(event_type=event_type, payload=payload, **kwargs)
         # The backend does not document idempotency for /logs, so do not retry
         # this mutating request client-side.
-        result = self.transport.request("POST", "/logs", json=self._serialize(envelope))
-        return IngestResponse.model_validate(result)
+        body = self._serialize(envelope)
+        result = self.transport.request("POST", "/logs", json=body)
+        return validate_event_acknowledgement(result, body)
+
+    def health(self) -> dict[str, Any]:
+        """Get the backend health response for this client's configured endpoint."""
+        return self._get("/health")
 
     def record_event(
         self, event_type: str, payload: dict[str, Any], **kwargs
@@ -294,88 +451,87 @@ class BlocklogClient(_BaseBlocklogClient):
         """Issue a mutation without implicit retry."""
         return self.transport.request("POST", path, json=json, params=params)
 
-    def enqueue(self, event_type: str, payload: dict[str, Any], **kwargs):
-        """Enqueue an event for batched delivery."""
+    def enqueue(self, event_type: str, payload: dict[str, Any], **kwargs: Any) -> Any:
+        """Queue telemetry and flush when the batch threshold is reached."""
+        self.buffer.check_process()
         envelope = self._build_event(event_type=event_type, payload=payload, **kwargs)
-        batch = self.buffer.add(envelope)
-        if batch:
-            return self.flush(batch=batch)
+        body = self._serialize(envelope)
+        with self._event_lock:
+            if self.buffer.add(body, scope=self._event_scope()):
+                return self.flush()
         return None
 
-    def flush(self, *, batch=None):
-        """Flush the event buffer, sending all queued events."""
-        batch = batch or self.buffer.flush()
-        if not batch:
-            return {"ingested": 0, "log_ids": []}
-        payload = {"logs": [self._serialize(item) for item in batch]}
-        return self.transport.request("POST", "/logs/batch", json=payload)
+    def flush(self, *, batch: list[EventEnvelope] | None = None) -> Any:
+        """Deliver queued telemetry, retaining each batch until acknowledged."""
+        self.buffer.check_process()
+        with self._event_lock:
+            if batch:
+                payload = {"logs": [self._serialize(item) for item in batch]}
+                response = self.transport.request("POST", "/logs/batch", json=payload)
+                validate_batch_acknowledgement(response, payload["logs"])
+                return response
+            result: dict[str, Any] = {"ingested": 0, "log_ids": []}
+            scope = self._event_scope()
+            # Bound work even if another process continuously feeds this spool.
+            for _ in range((self.buffer.max_events + self.buffer.batch_size - 1) // self.buffer.batch_size):
+                pending = self.buffer.peek(scope=scope)
+                if not pending:
+                    break
+                payload = {"logs": [json.loads(body) for _, body in pending]}
+                response = self.transport.request("POST", "/logs/batch", json=payload)
+                validate_batch_acknowledgement(response, payload["logs"])
+                self.buffer.acknowledge(pending)
+                result["ingested"] += response["ingested"]
+                result["log_ids"].extend(response["log_ids"])
+            return result
 
-    def _build_event(
-        self, *, event_type: str, payload: dict[str, Any], **kwargs
-    ) -> EventEnvelope:
-        context = get_context()
-        event = EventEnvelope(
-            event_type=event_type,
-            payload=payload,
-            source=kwargs.get("source")
-            or (context.source if context else "python-sdk"),
-            trace_id=kwargs.get("trace_id") or (context.trace_id if context else None),
-            session_id=kwargs.get("session_id")
-            or (context.session_id if context else None),
-            workflow_id=kwargs.get("workflow_id")
-            or (context.workflow_id if context else None),
-            agent_id=kwargs.get("agent_id") or (context.agent_id if context else None),
-            parent_event_id=kwargs.get("parent_event_id"),
-            root_event_id=kwargs.get("root_event_id"),
-            span_id=kwargs.get("span_id"),
-            attempt_no=kwargs.get("attempt_no", 1),
-            causality_type=kwargs.get("causality_type"),
-            agent_metadata=kwargs.get("agent_metadata", {}),
-        )
-        if not event.idempotency_key:
-            event.idempotency_key = self._idempotency_key(event)
-        return event
+    def bind_event_queue(self) -> CredentialEventScope:
+        """Verify the current agent credential and bind it to the durable queue."""
+        self.buffer.check_process()
+        with self._event_lock:
+            if not self.config.event_queue_agent_scope:
+                raise EventQueueError("Agent-scoped event queues are not enabled")
+            self._authorized_event_scope = None
+            fingerprint = self._credential_fingerprint()
+            identity = CredentialEventScope.model_validate(self._get("/logs/credential-scope"))
+            scope = self._resolve_event_scope(identity, fingerprint)
+            self.buffer.bind(scope=scope)
+            self._authorized_event_scope = (fingerprint, scope)
+            return identity
 
-    def _serialize(self, envelope: EventEnvelope) -> dict[str, Any]:
-        payload = {
-            "event_type": envelope.event_type,
-            "timestamp": envelope.timestamp.isoformat(),
-            "data": envelope.payload,
-            "source": envelope.source,
-            "idempotency_key": envelope.idempotency_key,
-            "trace_id": str(envelope.trace_id) if envelope.trace_id else None,
-            "session_id": str(envelope.session_id) if envelope.session_id else None,
-            "workflow_id": str(envelope.workflow_id) if envelope.workflow_id else None,
-            "parent_event_id": str(envelope.parent_event_id)
-            if envelope.parent_event_id
-            else None,
-            "root_event_id": str(envelope.root_event_id)
-            if envelope.root_event_id
-            else None,
-            "span_id": envelope.span_id,
-            "attempt_no": envelope.attempt_no,
-            "causality_type": envelope.causality_type,
-            "schema_version": envelope.schema_version,
-            "event_version": envelope.event_version,
-            "agent_id": envelope.agent_id,
-            "agent_metadata": envelope.agent_metadata,
-        }
-        payload = apply_hooks(payload, self.hooks)
-        if self.config.signing_key:
-            alg = getattr(self.config, "signing_algorithm", "ed25519")
-            payload["log_signature"] = hash_sign(
-                payload,
-                private_key=self.config.signing_key,
-                algorithm=alg,
-                key_id=getattr(self.config, "key_id", None),
-            )
-            if getattr(self.config, "key_id", None):
-                payload["key_id"] = self.config.key_id
-        return payload
+    def queue_health(self) -> QueueHealth:
+        """Read pending record counts and configured queue quotas."""
+        self.buffer.check_process()
+        with self._event_lock:
+            return self.buffer.health(scope=self._event_scope())
 
-    @staticmethod
-    def _idempotency_key(envelope: EventEnvelope) -> str:
-        return f"blk_{uuid4().hex}"
+    def dead_letter_ids(self) -> list[int]:
+        """Return identifiers for retained records removed from normal delivery."""
+        self.buffer.check_process()
+        with self._event_lock:
+            return self.buffer.dead_letter_ids(scope=self._event_scope())
+
+    def requeue_dead_letter(self, record_id: int) -> bool:
+        """Resume delivery of an expired record using its original signed bytes."""
+        self.buffer.check_process()
+        with self._event_lock:
+            return self.buffer.requeue_dead_letter(record_id, scope=self._event_scope())
+
+    def discard_dead_letter(self, record_id: int) -> bool:
+        """Delete one dead-letter record from the spool's logical queue."""
+        self.buffer.check_process()
+        with self._event_lock:
+            return self.buffer.discard_dead_letter(record_id, scope=self._event_scope())
+
+    def close(self) -> None:
+        """Close the HTTP pool. Call flush explicitly to deliver queued events."""
+        self.transport.close()
+
+    def __enter__(self) -> Self:
+        return self
+
+    def __exit__(self, *args: object) -> None:
+        self.close()
 
     def execute_consequential_action(
         self,
@@ -393,113 +549,24 @@ class BlocklogClient(_BaseBlocklogClient):
         verify_receipt: bool = True,
         public_key: str | None = None,
     ) -> dict[str, Any]:
-        """Submit once to the gateway. Poll the execution for the worker outcome.
-
-        Local callbacks conflict with durable dispatch. Receipt verification is
-        a separate operation once an eligible terminal outcome exists.
-        """
-        if action_fn is not None:
-            from blocklog.exceptions import AuthorizationError
-
-            raise AuthorizationError(
-                "Local callbacks are disabled. Configure a trusted worker adapter "
-                "and submit without action_fn."
-            )
-        import uuid as _uuid
-
-        idem_key = idempotency_key or f"blk_act_{_uuid.uuid4().hex}"
-
-        # 1. Authorize
-        auth_res = self.execution_gateway.authorize(
-            processor=processor,
-            action_type=action_type,
-            amount_minor=amount_minor,
-            currency=currency,
-            destination=destination,
-            idempotency_key=idem_key,
-            subject_reference=subject_reference,
-            context=context or {},
-            approval=approval,
+        """Submit once to the gateway and return the worker handoff state."""
+        params = _submission_params(
+            action_type, processor, action_fn, amount_minor, currency, destination,
+            subject_reference, idempotency_key,
         )
+        authorization = self.execution_gateway.authorize(**params, context=context or {}, approval=approval)
+        failure = _authorization_failure(authorization)
+        if failure is not None:
+            return failure
 
-        outcome_info = auth_res.get("outcome", {})
-        decision = outcome_info.get("decision")
-        if decision != "APPROVED" or not auth_res.get("token"):
-            return {
-                "executed": False,
-                "status": "DENIED" if decision == "DENIED" else "WAITING_FOR_APPROVAL",
-                "decision": decision,
-                "authorization": auth_res,
-                "reasons": outcome_info.get("reasons", []),
-            }
+        token = authorization["token"]
+        verification = self.execution_gateway.verify(token=token, **params)
+        execution_id = _verified_execution_id(authorization, verification)
+        if execution_id is None:
+            return {"executed": False, "status": "VERIFICATION_FAILED", "verification": verification}
 
-        token = auth_res["token"]
-
-        # 2. Verify token
-        verified = self.execution_gateway.verify(
-            token=token,
-            processor=processor,
-            action_type=action_type,
-            amount_minor=amount_minor,
-            currency=currency,
-            idempotency_key=idem_key,
-            subject_reference=subject_reference,
-            destination=destination,
-        )
-        exec_id = verified.get("execution_id") or auth_res.get("execution_id")
-        if (
-            verified.get("authorized") is not True
-            or verified.get("shadow_mode")
-            or not exec_id
-        ):
-            return {
-                "executed": False,
-                "status": "VERIFICATION_FAILED",
-                "verification": verified,
-            }
-
-        # 3. Consume token
-        consumed = self.execution_gateway.consume(
-            token=token,
-            processor=processor,
-            action_type=action_type,
-        )
-        if consumed.get("newly_consumed") is not True:
-            return {
-                "executed": False,
-                "status": "CONSUMPTION_NOT_CONFIRMED",
-                "execution_id": exec_id,
-                "consumption": consumed,
-            }
-
-        return {
-            "executed": False,
-            "status": "SUBMITTED",
-            "execution_id": exec_id,
-            "output": None,
-            "token_consumed": True,
-            "consumption": consumed,
-            "receipt": None,
-            "receipt_id": None,
-            "verified": None,
-            "verification": None,
-        }
-
-    def verify_receipt(
-        self,
-        receipt: dict[str, Any] | str,
-        public_key: str | None = None,
-    ):
-        """Independently verify an authoritative Blocklog execution receipt offline."""
-        from blocklog.api.receipt_verifier import ReceiptVerifier
-
-        verifier = ReceiptVerifier()
-        if isinstance(receipt, str):
-            return verifier.verify_receipt_json(receipt, public_key=public_key)
-        artifact = (
-            receipt.get("receipt", receipt) if isinstance(receipt, dict) else receipt
-        )
-        return verifier.verify_receipt(artifact, public_key=public_key)
+        consumption = self.execution_gateway.consume(token=token, processor=processor, action_type=action_type)
+        return _submission_result(execution_id, consumption)
 
     def issue_receipt(self, execution_id: str) -> dict[str, Any]:
         """Issue or retrieve the authoritative signed receipt for a completed execution."""
