@@ -101,6 +101,7 @@ class ExecutionGatewayClient:
         *,
         idempotency_key: str,
         subject_reference: str,
+        approval_id: str | None = None,
     ) -> dict[str, Any]:
         """
         Authorize an execution through the gateway with policy evaluation.
@@ -137,6 +138,10 @@ class ExecutionGatewayClient:
             Optional execution context.
         approval:
             Optional human approval information.
+        approval_id:
+            Approval ID from an earlier authorization that a reviewer
+            approved. Pass it with the same action fields and idempotency
+            key to receive the token.
 
         Returns
         -------
@@ -177,6 +182,7 @@ class ExecutionGatewayClient:
             "transaction_reference": transaction_reference,
             "context": context,
             "approval": approval,
+            "approval_id": approval_id,
         }
 
         # Remove None values
