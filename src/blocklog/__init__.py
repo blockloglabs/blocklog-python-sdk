@@ -81,7 +81,7 @@ if TYPE_CHECKING:
     from blocklog.signing.event_attestation import EventAttestationConfig
 
 
-__version__ = "0.2.6"
+__version__ = "0.3.0"
 
 
 def verify_receipt(receipt: dict | str, public_key: str | None = None):

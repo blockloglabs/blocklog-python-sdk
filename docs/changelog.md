@@ -21,7 +21,7 @@ All notable changes to the Blocklog Python SDK will be documented in this file.
 - `httpx` >= 0.27, < 1.0
 - `pydantic` >= 2.8, < 3.0
 
-## Unreleased
+## [0.3.0] - Unreleased
 
 - Keep bounded telemetry batches pending until full acknowledgment. SQLite opt-in
   persists serialized events and rejects reuse under a different connection scope.
