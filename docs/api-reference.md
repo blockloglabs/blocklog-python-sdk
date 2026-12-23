@@ -1,4 +1,3 @@
-```markdown
 # API Reference
 
 ## Environment Variables
@@ -235,7 +234,6 @@ Compliance report generation.
 - `dashboard() -> dict`
 - `share(report_id, expires_in, recipient_email) -> dict`
 - `export(report_id, download) -> dict`
-```
 ## Agent registry and runtime operations
 
 `client.agents.list()` and `client.agents.get(agent_id)` return typed
@@ -272,9 +270,15 @@ and export.
 
 `client.contextra` and `async_client.contextra` expose list, get and create
 for collections and documents when a dedicated workspace gateway is configured.
-Use the normal Blocklog credential. See the
-[tenant-scoped Contextra guide](SDK_CONTEXTRA_BRIDGE.adoc) for authorization,
-pagination and deployment requirements.
+
+- Deployment: the operator binds the workspace to its Contextra gateway in the
+  backend's `CONTEXTRA_BINDINGS`. Without a binding every call answers 404.
+  Creating documents also needs an embedding provider on the gateway.
+- Authorization: a workspace owner or admin session can list, read and create.
+  An agent credential can only list and read, and only when the binding names
+  that agent as a reader. Any other principal receives 403.
+- Pagination: `limit` is 1 to 20 (default 10). While `has_more` is true, pass
+  the returned `next_cursor` to fetch the next page.
 
 The async client also exposes executions, execution gateway, approvals,
 decisions, traces, compliance, incidents, replay and verification. Await

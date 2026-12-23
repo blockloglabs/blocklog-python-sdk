@@ -45,3 +45,5 @@ All notable changes to the Blocklog Python SDK will be documented in this file.
   3.10 their dependency trees carry known vulnerabilities whose fixes need
   Python 3.11, so those extras install nothing there. The core SDK, its
   handlers and the OpenAI extra still support 3.10.
+- The API reference renders as Markdown again, and its Contextra section states
+  the binding, authorization and pagination rules directly.
