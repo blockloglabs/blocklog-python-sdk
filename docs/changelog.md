@@ -21,7 +21,7 @@ All notable changes to the Blocklog Python SDK will be documented in this file.
 - `httpx` >= 0.27, < 1.0
 - `pydantic` >= 2.8, < 3.0
 
-## [0.3.0] - Unreleased
+## [0.3.0] - 2026-12-23
 
 - Keep bounded telemetry batches pending until full acknowledgment. SQLite opt-in
   persists serialized events and rejects reuse under a different connection scope.
@@ -41,3 +41,7 @@ All notable changes to the Blocklog Python SDK will be documented in this file.
   optional OpenTelemetry W3C transport propagation.
 - Resolve legacy policy and receipt paths and qualify SDK suites on CPython
   3.10 through 3.14 on macOS.
+- The LangChain, LangGraph and LiteLLM extras apply on Python 3.11+ only. On
+  3.10 their dependency trees carry known vulnerabilities whose fixes need
+  Python 3.11, so those extras install nothing there. The core SDK, its
+  handlers and the OpenAI extra still support 3.10.

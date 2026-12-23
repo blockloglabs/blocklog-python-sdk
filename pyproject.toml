@@ -20,6 +20,7 @@ classifiers = [
   "Programming Language :: Python :: 3.11",
   "Programming Language :: Python :: 3.12",
   "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
   "Topic :: Software Development :: Libraries :: Python Modules",
   "Topic :: System :: Monitoring",
 ]
@@ -31,18 +32,22 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
+# The LangChain, LangGraph and LiteLLM requirements apply on Python 3.11+ only.
+# On 3.10 their dependency trees carry known vulnerabilities whose fixes need
+# Python 3.11, so those extras install nothing there. The core SDK and its
+# handlers still support 3.10.
 requests = ["requests>=2.32.0"]
 otel = ["opentelemetry-api>=1.30,<2"]
-langchain = ["langchain-core>=0.2.0"]
-langgraph = ["langchain-core>=0.2.0", "langgraph>=0.2.0"]
+langchain = ["langchain-core>=0.2.0; python_version >= '3.11'"]
+langgraph = ["langchain-core>=0.2.0; python_version >= '3.11'", "langgraph>=0.2.0; python_version >= '3.11'"]
 openai = ["openai>=1.0.0"]
-litellm = ["litellm>=1.40.0"]
+litellm = ["litellm>=1.40.0; python_version >= '3.11'"]
 all = [
   "opentelemetry-api>=1.30,<2",
-  "langchain-core>=0.2.0",
-  "langgraph>=0.2.0",
+  "langchain-core>=0.2.0; python_version >= '3.11'",
+  "langgraph>=0.2.0; python_version >= '3.11'",
   "openai>=1.0.0",
-  "litellm>=1.40.0",
+  "litellm>=1.40.0; python_version >= '3.11'",
 ]
 dev = [
   "opentelemetry-api>=1.30,<2",
@@ -50,10 +55,10 @@ dev = [
   "pytest-asyncio>=0.23.0",
   "build>=1.0.0",
   "twine>=5.0.0",
-  "langchain-core>=0.2.0",
-  "langgraph>=0.2.0",
+  "langchain-core>=0.2.0; python_version >= '3.11'",
+  "langgraph>=0.2.0; python_version >= '3.11'",
   "openai>=1.0.0",
-  "litellm>=1.40.0",
+  "litellm>=1.40.0; python_version >= '3.11'",
 ]
 
 [project.urls]

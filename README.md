@@ -26,6 +26,8 @@ Connect Python agents to Blocklog to register agents, record runtime activity, s
 ## Installation
 
 The SDK requires **Python 3.10+**.
+The LangChain, LangGraph and LiteLLM extras require Python 3.11+: on 3.10
+they install nothing.
 
 ### pip
 

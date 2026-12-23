@@ -2,7 +2,8 @@
 
 ## Requirements
 
-Python 3.10 or newer.
+Python 3.10 or newer. The LangChain, LangGraph and LiteLLM extras require
+Python 3.11 or newer: on 3.10 they install nothing.
 
 ## Install
 
@@ -15,7 +16,7 @@ pip install blocklog
 ```python
 import blocklog
 
-print(blocklog.__version__)  # 0.2.2
+print(blocklog.__version__)  # 0.3.0
 ```
 
 ## Development

@@ -1,6 +1,6 @@
 {
   "info": {
-    "backend_revision": "b23359d7e5e7b6763a4811c0cce078d865960d30"
+    "backend_revision": "eef8f63b499fa652327edeaab4bd74db97f99adc"
   },
   "paths": {
     "/.well-known/blocklog-keys.json": [
@@ -699,6 +699,10 @@
     "/api/v1/operations/impact/{agent_id}": [
       "get"
     ],
+    "/api/v1/operations/objectives": [
+      "get",
+      "post"
+    ],
     "/api/v1/operations/policies": [
       "post"
     ],
@@ -715,6 +719,9 @@
       "get"
     ],
     "/api/v1/operations/self": [
+      "get"
+    ],
+    "/api/v1/operations/templates/{agent_id}": [
       "get"
     ],
     "/api/v1/policy": [
@@ -754,9 +761,6 @@
       "get"
     ],
     "/api/v1/providers/reconciliation/{execution_id}/lookup": [
-      "post"
-    ],
-    "/api/v1/providers/stripe-test/webhook": [
       "post"
     ],
     "/api/v1/receipts/": [
