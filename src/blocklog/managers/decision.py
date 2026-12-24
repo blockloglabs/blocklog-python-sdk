@@ -144,6 +144,7 @@ class DecisionContext:
         self,
         reason: str,
         reviewer: str | None = None,
+        execution_id: str | None = None,
     ) -> DecisionContext:
         """Request human approval for this decision (HITL).
 
@@ -159,6 +160,10 @@ class DecisionContext:
             Human-readable explanation for why approval is needed.
         reviewer:
             Optional email / identifier of the intended reviewer.
+        execution_id:
+            UUID of the execution waiting for approval, from
+            ``execution_gateway.authorize()``. Without it the API refuses the
+            request and no reviewer is asked; the SDK logs a warning.
 
         Examples
         --------
@@ -166,6 +171,7 @@ class DecisionContext:
         ...     d.request_approval(
         ...         reason="Trade exceeds $500k threshold",
         ...         reviewer="risk-team@fund.com",
+        ...         execution_id=authorization["execution_id"],
         ...     )
         """
         self._approval_requested = True
@@ -177,6 +183,7 @@ class DecisionContext:
                 decision_id=self.id,
                 reason=reason,
                 reviewer=reviewer,
+                execution_id=execution_id,
             )
         except Exception as exc:
             status_code = None
@@ -184,7 +191,7 @@ class DecisionContext:
                 status_code = getattr(exc.response, "status_code", None)
             if status_code in (401, 403):
                 raise
-            logger.warning("blocklog: approval.request() failed: %s", exc)
+            logger.warning("blocklog: no approval was requested, so no reviewer will be asked: %s", exc)
         return self
 
     def verify(self) -> dict[str, Any]:

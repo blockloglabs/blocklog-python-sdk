@@ -148,7 +148,7 @@ Live handle to a decision being recorded.
 - **`record_input(**kwargs)`**: Record structured inputs. Returns `self`.
 - **`record_output(**kwargs)`**: Record structured outputs. Returns `self`.
 - **`tag(*tags)`**: Attach string labels. Returns `self`.
-- **`request_approval(reason, reviewer=None)`**: Non-blocking request for human approval. Returns `self`.
+- **`request_approval(reason, reviewer=None, execution_id=None)`**: Non-blocking request for human approval. Returns `self`.
 - **`verify() -> dict`**: Verify the decision after the `with` block has exited. Raises `RuntimeError` if called before the decision is committed.
 
 ---
@@ -204,9 +204,9 @@ Live handle to a decision being recorded.
 
 ### `blocklog.approval`
 Human-in-the-loop workflows.
-- `request(decision_id, reason, reviewer, log_id, metadata) -> dict`
-- `reject(reviewer, reason, decision_id) -> dict`
-- `escalate(from_reviewer, to_reviewer, reason) -> dict`
+- `request(decision_id, reason, reviewer, log_id, metadata, execution_id) -> dict` (the API requires `execution_id`)
+- `reject(reviewer, reason, decision_id, approval_id) -> dict` (needs `approval_id` and a user session)
+- `escalate(from_reviewer, to_reviewer, reason, approval_id) -> dict` (the API requires `approval_id`)
 - `list_overrides() -> list[dict]`
 - `audit_trail() -> list[dict]`
 

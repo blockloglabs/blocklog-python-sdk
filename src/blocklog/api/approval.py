@@ -49,6 +49,7 @@ class ApprovalClient:
         reviewer: str | None = None,
         log_id: str | None = None,
         metadata: dict[str, Any] | None = None,
+        execution_id: str | None = None,
     ) -> dict[str, Any]:
         """Request human approval for a decision or log entry.
 
@@ -69,6 +70,8 @@ class ApprovalClient:
             rather than a top-level decision.
         metadata:
             Extra context to attach to the approval request.
+        execution_id:
+            UUID of the execution waiting for approval. The API requires it.
 
         Returns
         -------
@@ -84,6 +87,8 @@ class ApprovalClient:
             payload["log_id"] = log_id
         if metadata is not None:
             payload["metadata"] = metadata
+        if execution_id is not None:
+            payload["execution_id"] = execution_id
 
         return self._client.transport.request(
             "POST",
@@ -97,6 +102,7 @@ class ApprovalClient:
         *,
         reason: str,
         decision_id: str | None = None,
+        approval_id: str | None = None,
     ) -> dict[str, Any]:
         """Record that a reviewer has rejected a decision.
 
@@ -108,6 +114,9 @@ class ApprovalClient:
             Explanation for the rejection.
         decision_id:
             Optional reference to the decision being rejected.
+        approval_id:
+            UUID of the approval request. The API requires it, and a workspace
+            member's user session.
         """
         payload: dict[str, Any] = {
             "reviewer": reviewer,
@@ -115,6 +124,8 @@ class ApprovalClient:
         }
         if decision_id is not None:
             payload["decision_id"] = decision_id
+        if approval_id is not None:
+            payload["approval_id"] = approval_id
 
         return self._client.transport.request("POST", "/hitl/reject", json=payload)
 
@@ -124,6 +135,7 @@ class ApprovalClient:
         to_reviewer: str,
         *,
         reason: str,
+        approval_id: str | None = None,
     ) -> dict[str, Any]:
         """Escalate an approval request to a different reviewer.
 
@@ -143,6 +155,7 @@ class ApprovalClient:
                 "current_reviewer": from_reviewer,
                 "escalation_target": to_reviewer,
                 "escalation_reason": reason,
+                **({"approval_id": approval_id} if approval_id is not None else {}),
             },
         )
 
@@ -202,6 +215,7 @@ class AsyncApprovalClient:
         reviewer: str | None = None,
         log_id: str | None = None,
         metadata: dict[str, Any] | None = None,
+        execution_id: str | None = None,
     ) -> dict[str, Any]:
         """Request human approval for a decision or log entry."""
         payload: dict[str, Any] = {"reason": reason}
@@ -213,6 +227,8 @@ class AsyncApprovalClient:
             payload["log_id"] = log_id
         if metadata is not None:
             payload["metadata"] = metadata
+        if execution_id is not None:
+            payload["execution_id"] = execution_id
 
         return await self._client.transport.request(
             "POST",
@@ -227,6 +243,7 @@ class AsyncApprovalClient:
         *,
         reason: str,
         decision_id: str | None = None,
+        approval_id: str | None = None,
     ) -> dict[str, Any]:
         """Record that a reviewer has rejected a decision."""
         payload: dict[str, Any] = {
@@ -235,6 +252,8 @@ class AsyncApprovalClient:
         }
         if decision_id is not None:
             payload["decision_id"] = decision_id
+        if approval_id is not None:
+            payload["approval_id"] = approval_id
 
         return await self._client.transport.request("POST", "/hitl/reject", json=payload)
 
@@ -245,6 +264,7 @@ class AsyncApprovalClient:
         to_reviewer: str,
         *,
         reason: str,
+        approval_id: str | None = None,
     ) -> dict[str, Any]:
         """Escalate an approval request to a different reviewer."""
         return await self._client.transport.request(
@@ -254,6 +274,7 @@ class AsyncApprovalClient:
                 "current_reviewer": from_reviewer,
                 "escalation_target": to_reviewer,
                 "escalation_reason": reason,
+                **({"approval_id": approval_id} if approval_id is not None else {}),
             },
         )
 

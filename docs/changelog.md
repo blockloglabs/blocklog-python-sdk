@@ -2,6 +2,13 @@
 
 All notable changes to the Blocklog Python SDK will be documented in this file.
 
+## [Unreleased]
+
+### Fixed
+- `approval.request` and `decision.request_approval` accept `execution_id`, and
+  `approval.reject` and `approval.escalate` accept `approval_id`. The API requires them.
+- `decision.request_approval` logs clearly when no approval was requested.
+
 ## [0.2.0] - Initial Public Release
 
 ### Added

@@ -120,16 +120,23 @@ client.set_access_token("user_access_token_here")
 
 ### Human-in-the-Loop (HITL) Approval
 
-Flag a high-stakes decision for human review before allowing the system to proceed.
+When a policy requires a person, authorization returns an `approval_id` and no token. A
+workspace owner or admin approves the request in the dashboard with a passkey. The agent
+then sends the same action again with that ID.
 
 ```python
-# Request approval (non-blocking in the SDK, triggers webhook in backend)
-response = client.approval.request(
-    decision_id="dec_abc123",
-    reason="Trade exceeds $500k automated threshold",
-    reviewer="risk-team@fund.com",
+action = dict(
+    processor="internal_ledger",
+    action_type="write",
+    amount_minor=1_500_000,
+    currency="USD",
+    idempotency_key="trade-42",
+    subject_reference="account-7",
 )
-print("Approval requested successfully.")
+result = client.execution_gateway.authorize(**action)
+
+# Later, after the reviewer approves:
+result = client.execution_gateway.authorize(**action, approval_id=result["approval_id"])
 ```
 
 ### Cryptographic Verification
