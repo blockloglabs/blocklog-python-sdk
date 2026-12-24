@@ -24,6 +24,7 @@ jobs:
       run: |
         python -m pip install --upgrade pip
         pip install build twine
+        pip install -e ".[dev]"
     
     - name: Validate release version
       run: |
@@ -80,4 +81,9 @@ jobs:
     - name: Publish to PyPI
       uses: pypa/gh-action-pypi-publish@release/v1
       with:
+        # The repository's PyPI API token when it is set. Without it, the
+        # action uses trusted publishing, which then needs a PyPI trusted
+        # publisher for this workflow and the pypi environment. Attestations
+        # are only produced with trusted publishing.
+        password: ${{ secrets.PYPI_API_TOKEN }}
         attestations: true
