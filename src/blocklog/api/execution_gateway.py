@@ -364,7 +364,9 @@ class ExecutionGatewayClient:
         ------
         httpx.HTTPStatusError
             - 404: Token not found
-            - 409: Token already consumed
+            - 409: Token does not match, is not verified, or no adapter can carry
+              out the action (detail starts with ``ADAPTER_NOT_REGISTERED`` or
+              ``ADAPTER_NOT_AUTHORITATIVE``; the token is then left unconsumed)
             - 401: Token expired
 
         Examples
