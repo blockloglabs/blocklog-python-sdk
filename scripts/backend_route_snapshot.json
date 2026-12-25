@@ -1,6 +1,6 @@
 {
   "info": {
-    "backend_revision": "eef8f63b499fa652327edeaab4bd74db97f99adc"
+    "backend_revision": "3d6b5ded7cded7d9051f4ddb59f4a2ed6e6e54c4"
   },
   "paths": {
     "/.well-known/blocklog-keys.json": [
@@ -379,6 +379,9 @@
       "get"
     ],
     "/api/v1/health/ready": [
+      "get"
+    ],
+    "/api/v1/hitl/approvals": [
       "get"
     ],
     "/api/v1/hitl/approvals/{approval_id}": [
