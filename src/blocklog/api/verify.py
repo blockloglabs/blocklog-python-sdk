@@ -59,8 +59,13 @@ class VerifyClient:
 
         Raises
         ------
-        httpx.HTTPStatusError
-            If the log is not found or verification fails.
+        NotFoundError
+            No log with this id in your tenant (HTTP 404).
+        ConflictError
+            Verification ran and failed (HTTP 409): for example the stored
+            payload no longer matches its hash, or the log is not sealed yet.
+            The SDK leaves error bodies out of exceptions; ``GET
+            /api/v1/logs/{log_id}/verify`` returns the reason.
         """
         return self._client.retry.run(
             lambda: self._client.transport.request("GET", f"/verify/log/{log_id}")
@@ -79,6 +84,14 @@ class VerifyClient:
         dict
             Keys: ``status``, ``signature``, ``signed_at``,
             ``details``.
+
+        Raises
+        ------
+        NotFoundError
+            No batch with this id in your tenant (HTTP 404).
+        ConflictError
+            Verification ran and failed (HTTP 409), for example because a
+            log in the batch no longer matches its committed hash.
         """
         return self._client.retry.run(
             lambda: self._client.transport.request("GET", f"/verify/batch/{batch_id}")
@@ -111,12 +124,20 @@ class AsyncVerifyClient:
         self._client = client
 
     async def log(self, log_id: str) -> dict[str, Any]:
-        """Verify a single log entry against its Merkle proof."""
+        """Verify a single log entry against its Merkle proof.
+
+        Raises ``NotFoundError`` (404) for an unknown id and ``ConflictError``
+        (409) when verification ran and failed, as :meth:`VerifyClient.log`.
+        """
         return await self._client._get(f'/verify/log/{log_id}')
 
 
     async def batch(self, batch_id: str) -> dict[str, Any]:
-        """Verify an entire batch against its Ed25519 signature."""
+        """Verify an entire batch against its Ed25519 signature.
+
+        Raises ``NotFoundError`` (404) for an unknown id and ``ConflictError``
+        (409) when verification ran and failed.
+        """
         return await self._client._get(f'/verify/batch/{batch_id}')
 
 
