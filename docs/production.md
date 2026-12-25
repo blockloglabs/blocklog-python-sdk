@@ -117,11 +117,15 @@ encrypted event after space was freed.
 
 A full queue raises `EventQueueError`. Flush retries occur when the caller invokes
 `flush()` again or a later successful enqueue triggers a threshold flush.
-Permanent ingestion failures require operator review. A rejected record can block
-the head batch. Opt-in `event_queue_retention_seconds` quarantines expired rows and keeps
-them within the quota. Inspect counts with `queue_health()` and use
-`dead_letter_ids()`, `requeue_dead_letter()` or `discard_dead_letter()` as
-appropriate. A logical discard does not securely erase disk blocks or backups.
+When the backend refuses a batch because of one event (409 for a reused
+idempotency key, 400 or 422 for invalid data, 413), the client resends that
+batch one event at a time with the same keys. Events already stored deduplicate,
+the others are delivered, and the refused event moves to the dead-letter queue
+with the reason (`rejected: 409: ...`). Network, 5xx, 429 and authentication
+errors never dead-letter events; they stay queued. Opt-in
+`event_queue_retention_seconds` quarantines expired rows and keeps them within
+the quota. Inspect counts with `queue_health()`, reasons with `dead_letters()`,
+and use `requeue_dead_letter()` or `discard_dead_letter()` as appropriate. A logical discard does not securely erase disk blocks or backups.
 A corrupt record stops delivery pending operator recovery. The spool has no
 timed flush. Create a new client after forking. Context managers close
 the HTTP pool. They leave the decision to flush with the caller.

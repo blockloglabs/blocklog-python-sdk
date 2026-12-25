@@ -61,6 +61,8 @@ class EventBuffer:
             except (TypeError, ValueError):
                 raise EventQueueError("Invalid event spool encryption key") from None
         self._items: deque[tuple[int, str]] = deque()
+        # In-memory dead letters: (sequence, body, reason). They count toward capacity.
+        self._dead: list[tuple[int, str, str]] = []
         self._size = 0
         self._scope = None
         self._sequence = 0
@@ -217,7 +219,7 @@ class EventBuffer:
         else:
             self._check_scope(scope)
             count = len(self._items)
-            self._check_capacity(size, count, self._size)
+            self._check_capacity(size, count + len(self._dead), self._size)
             self._scope = scope
             self._sequence += 1
             self._items.append((self._sequence, serialized))
@@ -261,21 +263,52 @@ class EventBuffer:
                 ).fetchone()
         else:
             self._check_scope(scope)
-            total, dead, size = len(self._items), 0, self._size
+            total, dead, size = len(self._items) + len(self._dead), len(self._dead), self._size
         return QueueHealth(
             total - dead, dead, size, self.max_events, self.max_bytes,
             bool(self.path), self._cipher is not None,
         )
 
     def dead_letter_ids(self, *, scope: str) -> list[int]:
+        return list(self.dead_letters(scope=scope))
+
+    def dead_letters(self, *, scope: str) -> dict[int, str]:
+        """Dead-letter record ids and why each left normal delivery."""
+        if not self.path:
+            self._check_scope(scope)
+            return {sequence: reason for sequence, _, reason in self._dead}
         with self._database() as db:
             self._check_scope(scope, db)
             self._expire(db)
-            return [row[0] for row in db.execute(
-                "SELECT id FROM events WHERE dead_letter_reason IS NOT NULL ORDER BY id"
-            )]
+            return dict(db.execute(
+                "SELECT id, dead_letter_reason FROM events WHERE dead_letter_reason IS NOT NULL ORDER BY id"
+            ).fetchall())
+
+    def reject(self, record: tuple[int, str], reason: str) -> None:
+        """Move one event the backend refused out of normal delivery, keeping it and the reason."""
+        reason = f"rejected: {reason}"[:500]
+        if self.path:
+            with self._database() as db:
+                db.execute(
+                    "UPDATE events SET dead_letter_reason = ? WHERE id = ? AND dead_letter_reason IS NULL",
+                    (reason, record[0]),
+                )
+            return
+        for index, (sequence, body) in enumerate(self._items):
+            if sequence == record[0]:
+                del self._items[index]
+                self._dead.append((sequence, body, reason))
+                return
 
     def requeue_dead_letter(self, record_id: int, *, scope: str) -> bool:
+        if not self.path:
+            self._check_scope(scope)
+            for index, (sequence, body, _) in enumerate(self._dead):
+                if sequence == record_id:
+                    del self._dead[index]
+                    self._items.append((sequence, body))
+                    return True
+            return False
         with self._database() as db:
             self._check_scope(scope, db)
             cursor = db.execute(
@@ -286,6 +319,14 @@ class EventBuffer:
             return cursor.rowcount == 1
 
     def discard_dead_letter(self, record_id: int, *, scope: str) -> bool:
+        if not self.path:
+            self._check_scope(scope)
+            for index, (sequence, body, _) in enumerate(self._dead):
+                if sequence == record_id:
+                    del self._dead[index]
+                    self._size -= len(body.encode("utf-8"))
+                    return True
+            return False
         with self._database() as db:
             self._check_scope(scope, db)
             cursor = db.execute(
@@ -302,10 +343,16 @@ class EventBuffer:
                     ((row[0],) for row in batch),
                 )
         else:
-            for _ in batch:
-                _, body = self._items.popleft()
-                self._size -= len(body.encode("utf-8"))
-            if not self._items:
+            # Remove by sequence: a rejected event may have left the middle of the queue.
+            done = {row[0] for row in batch}
+            kept: deque[tuple[int, str]] = deque()
+            for sequence, body in self._items:
+                if sequence in done:
+                    self._size -= len(body.encode("utf-8"))
+                else:
+                    kept.append((sequence, body))
+            self._items = kept
+            if not self._items and not self._dead:
                 self._scope = None
 
 

@@ -8,6 +8,14 @@ All notable changes to the Blocklog Python SDK will be documented in this file.
 - `approval.request` and `decision.request_approval` accept `execution_id`, and
   `approval.reject` and `approval.escalate` accept `approval_id`. The API requires them.
 - `decision.request_approval` logs clearly when no approval was requested.
+- A queued batch the backend refused because of one event (409, 400, 422, 413)
+  blocked delivery of everything behind it. The client now resends that batch
+  one event at a time with the same idempotency keys, delivers the others and
+  moves the refused event to the dead-letter queue with the reason. This also
+  works for the in-memory queue, which had no dead-letter queue.
+
+### Added
+- `dead_letters()` returns dead-letter record ids with their reasons.
 
 ## [0.2.0] - Initial Public Release
 

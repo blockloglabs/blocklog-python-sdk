@@ -26,12 +26,14 @@ from blocklog.batching.buffer import QueueHealth, validate_batch_acknowledgement
 from blocklog.client import (
     _authorization_failure,
     _BaseBlocklogClient,
+    _is_rejection,
+    _rejection_reason,
     _submission_params,
     _submission_result,
     _verified_execution_id,
 )
 from blocklog.config import BlocklogConfig
-from blocklog.exceptions import EventQueueError
+from blocklog.exceptions import BlocklogError, EventQueueError
 from blocklog.models.events import EventEnvelope
 from blocklog.models.responses import (
     CredentialEventScope,
@@ -168,12 +170,38 @@ class AsyncBlocklogClient(_BaseBlocklogClient):
             payload = {"logs": [json.loads(body) for _, body in pending]}
             if self._event_scope() != scope:
                 raise EventQueueError("Credential changed before event delivery")
-            response = await self.transport.request("POST", "/logs/batch", json=payload)
+            try:
+                response = await self.transport.request("POST", "/logs/batch", json=payload)
+            except BlocklogError as exc:
+                if not _is_rejection(exc):
+                    raise
+                # See BlocklogClient.flush: isolate the event the backend refused.
+                log_ids = await self._isolate(pending)
+                result["ingested"] += len(log_ids)
+                result["log_ids"].extend(log_ids)
+                continue
             validate_batch_acknowledgement(response, payload["logs"])
             await self._queue_operation(self.buffer.acknowledge, pending)
             result["ingested"] += response["ingested"]
             result["log_ids"].extend(response["log_ids"])
         return result
+
+    async def _isolate(self, pending: list[tuple[int, str]]) -> list[str]:
+        log_ids: list[str] = []
+        for record in pending:
+            body = json.loads(record[1])
+            try:
+                acknowledged = validate_event_acknowledgement(
+                    await self.transport.request("POST", "/logs", json=body), body,
+                )
+            except BlocklogError as exc:
+                if not _is_rejection(exc):
+                    raise
+                await self._queue_operation(self.buffer.reject, record, _rejection_reason(exc))
+                continue
+            await self._queue_operation(self.buffer.acknowledge, [record])
+            log_ids.append(acknowledged.log_id)
+        return log_ids
 
     async def _queue_operation(
         self, function: Callable[..., _Result], *args: Any, **kwargs: Any,
@@ -213,6 +241,12 @@ class AsyncBlocklogClient(_BaseBlocklogClient):
         self.buffer.check_process()
         async with self._event_lock:
             return await self._queue_operation(self.buffer.dead_letter_ids, scope=self._event_scope())
+
+    async def dead_letters(self) -> dict[int, str]:
+        """Dead-letter record ids with the reason each left delivery (rejected or expired)."""
+        self.buffer.check_process()
+        async with self._event_lock:
+            return await self._queue_operation(self.buffer.dead_letters, scope=self._event_scope())
 
     async def requeue_dead_letter(self, record_id: int) -> bool:
         """Resume delivery of an expired record using its original signed bytes."""

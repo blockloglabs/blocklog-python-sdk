@@ -33,7 +33,12 @@ from blocklog.batching.buffer import (
 from blocklog.config import BlocklogConfig
 from blocklog.context.managers import agent_session
 from blocklog.context.vars import get_context
-from blocklog.exceptions import EventQueueError
+from blocklog.exceptions import (
+    BlocklogError,
+    ConflictError,
+    EventQueueError,
+    ValidationError,
+)
 from blocklog.middleware.hooks import apply_hooks
 from blocklog.models.events import EventEnvelope
 from blocklog.models.responses import (
@@ -75,6 +80,25 @@ def _submission_params(
         "idempotency_key": idempotency_key or f"blk_act_{uuid4().hex}",
         "subject_reference": subject_reference,
     }
+
+
+_REJECTION_STATUSES = frozenset({400, 409, 413, 422})
+
+
+def _is_rejection(exc: BaseException) -> bool:
+    """The backend refused the events themselves; resending the same batch cannot succeed.
+
+    Network, 5xx, 429 and authentication errors are not rejections: the events
+    stay queued for the next flush.
+    """
+    return isinstance(exc, (ConflictError, ValidationError)) or (
+        isinstance(exc, BlocklogError) and exc.status_code in _REJECTION_STATUSES
+    )
+
+
+def _rejection_reason(exc: BaseException) -> str:
+    status = getattr(exc, "status_code", None)
+    return f"{status}: {exc}" if status else str(exc)
 
 
 def _authorization_failure(authorization: dict[str, Any]) -> dict[str, Any] | None:
@@ -478,12 +502,41 @@ class BlocklogClient(_BaseBlocklogClient):
                 if not pending:
                     break
                 payload = {"logs": [json.loads(body) for _, body in pending]}
-                response = self.transport.request("POST", "/logs/batch", json=payload)
+                try:
+                    response = self.transport.request("POST", "/logs/batch", json=payload)
+                except BlocklogError as exc:
+                    if not _is_rejection(exc):
+                        raise
+                    # The backend stores batch events in turn and stops at the bad
+                    # one. Resend one by one with the same keys: stored events
+                    # deduplicate and the rejected one is isolated.
+                    log_ids = self._isolate(pending)
+                    result["ingested"] += len(log_ids)
+                    result["log_ids"].extend(log_ids)
+                    continue
                 validate_batch_acknowledgement(response, payload["logs"])
                 self.buffer.acknowledge(pending)
                 result["ingested"] += response["ingested"]
                 result["log_ids"].extend(response["log_ids"])
             return result
+
+    def _isolate(self, pending: list[tuple[int, str]]) -> list[str]:
+        log_ids: list[str] = []
+        for record in pending:
+            body = json.loads(record[1])
+            try:
+                acknowledged = validate_event_acknowledgement(
+                    self.transport.request("POST", "/logs", json=body), body,
+                )
+            except BlocklogError as exc:
+                if not _is_rejection(exc):
+                    raise
+                logger.warning("Blocklog rejected queued event %s: %s", body.get("idempotency_key"), exc)
+                self.buffer.reject(record, _rejection_reason(exc))
+                continue
+            self.buffer.acknowledge([record])
+            log_ids.append(acknowledged.log_id)
+        return log_ids
 
     def bind_event_queue(self) -> CredentialEventScope:
         """Verify the current agent credential and bind it to the durable queue."""
@@ -510,6 +563,12 @@ class BlocklogClient(_BaseBlocklogClient):
         self.buffer.check_process()
         with self._event_lock:
             return self.buffer.dead_letter_ids(scope=self._event_scope())
+
+    def dead_letters(self) -> dict[int, str]:
+        """Dead-letter record ids with the reason each left delivery (rejected or expired)."""
+        self.buffer.check_process()
+        with self._event_lock:
+            return self.buffer.dead_letters(scope=self._event_scope())
 
     def requeue_dead_letter(self, record_id: int) -> bool:
         """Resume delivery of an expired record using its original signed bytes."""
