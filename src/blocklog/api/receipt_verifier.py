@@ -39,6 +39,40 @@ _ATTACHED_FIELDS = {
 }
 
 
+# Proof fields that are unsigned but bound to the signed artifact and checked on their own.
+_MERKLE_FIELDS = frozenset({"merkle_root", "merkle_proof"})
+_TRANSPARENCY_FIELDS = frozenset({
+    "transparency_checkpoint", "transparency_proof", "witness_attestations", "counterparty_attestations",
+})
+# Excluded from the signed bytes of receipts before version 1.0 (json_serialize_for_verification).
+_LEGACY_UNSIGNED = frozenset({
+    "metadata", "created_at", "updated_at", "signature_timestamp", "signer_identity", "signing_algorithm",
+})
+
+
+def unsigned_fields(receipt: dict[str, Any], *, checked: frozenset[str] = frozenset()) -> list[str]:
+    """Top-level fields present in *receipt* that its signature does not cover.
+
+    Fields in *checked* were verified separately (Merkle or transparency proofs
+    bound to the signed artifact) and are not listed.
+    """
+    if receipt.get("version") == "1.0":
+        excluded = _ATTACHED_FIELDS | {"attestations"}
+    else:
+        excluded = _LEGACY_UNSIGNED
+    return sorted(key for key in receipt if key in excluded and key not in checked)
+
+
+def _warn_unsigned(result: VerificationResult, receipt: dict[str, Any], checked: frozenset[str]) -> None:
+    fields = unsigned_fields(receipt, checked=checked)
+    result.unsigned_fields = fields
+    if fields:
+        result.add_warning(
+            "Not covered by the receipt signature: " + ", ".join(fields)
+            + ". These values are not authenticated; do not rely on them."
+        )
+
+
 def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
     obj: dict[str, Any] = {}
     for key, value in pairs:
@@ -119,6 +153,8 @@ class VerificationResult:
     receipt_id: str | None = None
     verified_at: str | None = None
     checks: list[dict[str, Any]] = field(default_factory=list)
+    # Fields present in the receipt that the signature does not cover.
+    unsigned_fields: list[str] = field(default_factory=list)
 
     def add_error(self, message: str) -> VerificationResult:
         self.errors.append(message)
@@ -146,6 +182,7 @@ class VerificationResult:
             "receipt_id": self.receipt_id,
             "verified_at": self.verified_at,
             "checks": self.checks,
+            "unsigned_fields": self.unsigned_fields,
         }
 
 
@@ -438,17 +475,19 @@ class ReceiptVerifier:
                 else self.public_key
             )
             s_res = verifier.verify(receipt_data)
-            return VerificationResult(
+            standalone = VerificationResult(
                 successful=s_res.verified,
                 receipt_id=s_res.receipt_id,
                 verified_at=s_res.verified_at,
                 errors=s_res.errors,
-                warnings=s_res.warnings,
+                warnings=list(s_res.warnings),
                 checks=[
                     {"name": c.name, "passed": c.passed, "detail": c.detail}
                     for c in s_res.checks
                 ],
             )
+            _warn_unsigned(standalone, receipt_data, _MERKLE_FIELDS | _TRANSPARENCY_FIELDS)
+            return standalone
 
         # Fallback to direct checks
         result = VerificationResult(
@@ -469,6 +508,7 @@ class ReceiptVerifier:
                 result.errors.extend(sig_res.errors)
 
         # 3. Merkle proof
+        checked: frozenset[str] = frozenset()
         if verify_merkle and (
             "merkle_proof" in receipt_data or "merkle_root" in receipt_data
         ):
@@ -476,6 +516,10 @@ class ReceiptVerifier:
             if not merkle_res.successful:
                 result.successful = False
                 result.errors.extend(merkle_res.errors)
+            checked = _MERKLE_FIELDS
+
+        # 4. Say which fields the signature leaves unauthenticated.
+        _warn_unsigned(result, receipt_data, checked)
 
         result.verified_at = (
             datetime.now(timezone.utc).isoformat().replace("+00:00", "Z")

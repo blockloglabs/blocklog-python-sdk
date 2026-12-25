@@ -2,8 +2,11 @@ from __future__ import annotations
 
 import json
 import logging
+import os
+import weakref
 from hashlib import sha256
-from threading import RLock
+from threading import Event, RLock, Thread
+from time import monotonic
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
@@ -361,6 +364,9 @@ class BlocklogClient(_BaseBlocklogClient):
         )
 
         self._event_lock = RLock()
+        self._pid = os.getpid()
+        self._timer: Thread | None = None
+        self._timer_stop = Event()
 
         logger.debug("Client initialized")
 
@@ -475,9 +481,36 @@ class BlocklogClient(_BaseBlocklogClient):
         """Issue a mutation without implicit retry."""
         return self.transport.request("POST", path, json=json, params=params)
 
+    def _start_timer(self) -> None:
+        """Flush every ``flush_interval`` seconds from a daemon thread.
+
+        The thread holds only a weak reference, so it ends with the client; it
+        exits in a forked child (threads do not survive fork, and the child must
+        create its own client). Errors leave the events queued for the next tick.
+        """
+        if self.config.flush_interval <= 0 or self._timer is not None or self._timer_stop.is_set():
+            return
+        reference = weakref.ref(self)
+        interval, stop, pid = self.config.flush_interval, self._timer_stop, self._pid
+
+        def run() -> None:
+            while not stop.wait(interval):
+                client = reference()
+                if client is None or os.getpid() != pid:
+                    return
+                try:
+                    client.flush()
+                except Exception as exc:  # noqa: BLE001 - events stay queued
+                    logger.debug("Background flush failed; events stay queued: %s", exc)
+                del client
+
+        self._timer = Thread(target=run, name="blocklog-flush", daemon=True)
+        self._timer.start()
+
     def enqueue(self, event_type: str, payload: dict[str, Any], **kwargs: Any) -> Any:
         """Queue telemetry and flush when the batch threshold is reached."""
         self.buffer.check_process()
+        self._start_timer()
         envelope = self._build_event(event_type=event_type, payload=payload, **kwargs)
         body = self._serialize(envelope)
         with self._event_lock:
@@ -485,7 +518,7 @@ class BlocklogClient(_BaseBlocklogClient):
                 return self.flush()
         return None
 
-    def flush(self, *, batch: list[EventEnvelope] | None = None) -> Any:
+    def flush(self, *, batch: list[EventEnvelope] | None = None, _deadline: float | None = None) -> Any:
         """Deliver queued telemetry, retaining each batch until acknowledged."""
         self.buffer.check_process()
         with self._event_lock:
@@ -498,6 +531,8 @@ class BlocklogClient(_BaseBlocklogClient):
             scope = self._event_scope()
             # Bound work even if another process continuously feeds this spool.
             for _ in range((self.buffer.max_events + self.buffer.batch_size - 1) // self.buffer.batch_size):
+                if _deadline is not None and monotonic() >= _deadline:
+                    raise TimeoutError("Flush deadline reached; remaining events stay queued")
                 pending = self.buffer.peek(scope=scope)
                 if not pending:
                     break
@@ -582,9 +617,42 @@ class BlocklogClient(_BaseBlocklogClient):
         with self._event_lock:
             return self.buffer.discard_dead_letter(record_id, scope=self._event_scope())
 
-    def close(self) -> None:
-        """Close the HTTP pool. Call flush explicitly to deliver queued events."""
+    def close(self, *, timeout: float | None = None) -> dict[str, Any]:
+        """Stop the background flush, deliver queued events, and close the HTTP pool.
+
+        Delivery stops starting new batches after ``timeout`` (default
+        ``config.close_timeout``) seconds; one request in flight may take up to
+        ``config.timeout`` more. Undelivered events are never discarded: a SQLite
+        spool keeps them for the next client; an in-memory queue loses them with
+        the process, and a warning says how many.
+        """
+        self._timer_stop.set()
+        if self._timer is not None and self._timer.is_alive():
+            self._timer.join(timeout=1.0)
+        if os.getpid() != self._pid:
+            # A forked child must not deliver or close the parent's queue and pool.
+            return {"ok": False, "pending": None, "error": "closed in a forked child"}
+        limit = self.config.close_timeout if timeout is None else timeout
+        error: str | None = None
+        try:
+            if limit > 0:
+                self.flush(_deadline=monotonic() + limit)
+        except Exception as exc:  # noqa: BLE001 - reported, events stay queued
+            error = str(exc) or type(exc).__name__
+        pending: int | None
+        try:
+            pending = self.queue_health().pending_events
+        except Exception:  # noqa: BLE001
+            pending = None
+        if error or pending:
+            logger.warning(
+                "Blocklog client closed with %s undelivered event(s)%s%s",
+                pending if pending is not None else "unknown",
+                " kept in the SQLite spool" if self.buffer.path else "; they are lost when this process exits",
+                f": {error}" if error else "",
+            )
         self.transport.close()
+        return {"ok": not error and pending == 0, "pending": pending, "error": error}
 
     def __enter__(self) -> Self:
         return self

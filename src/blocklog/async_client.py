@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
+import logging
 from collections.abc import Callable
 from typing import TYPE_CHECKING, Any, TypeVar
 
@@ -46,6 +48,7 @@ if TYPE_CHECKING:
     from httpx import AsyncBaseTransport
 
 _Result = TypeVar("_Result")
+logger = logging.getLogger("blocklog")
 
 
 class AsyncBlocklogClient(_BaseBlocklogClient):
@@ -69,6 +72,8 @@ class AsyncBlocklogClient(_BaseBlocklogClient):
             http_transport=http_transport,
         )
         self._event_lock = asyncio.Lock()
+        self._timer_task: asyncio.Task[None] | None = None
+        self._closed = False
         self.executions = AsyncExecutionsAPI(self)
         self.agents = AsyncAgentsClient(self)
         self.teams = AsyncTeamsClient(self)
@@ -137,11 +142,30 @@ class AsyncBlocklogClient(_BaseBlocklogClient):
             raise TypeError("payload must be a dictionary")
         return await self.event(event_type, payload, **kwargs)
 
+    def _start_timer(self) -> None:
+        """Flush every ``flush_interval`` seconds in a task on the running loop."""
+        if self.config.flush_interval <= 0 or self._closed:
+            return
+        if self._timer_task is not None and not self._timer_task.done():
+            return
+        self._timer_task = asyncio.get_running_loop().create_task(self._flush_periodically())
+
+    async def _flush_periodically(self) -> None:
+        while True:
+            await asyncio.sleep(self.config.flush_interval)
+            try:
+                await self.flush()
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:  # noqa: BLE001 - events stay queued
+                logger.debug("Background flush failed; events stay queued: %s", exc)
+
     async def enqueue(
         self, event_type: str, payload: dict[str, Any], **kwargs: Any
     ) -> Any:
         """Queue telemetry and flush when the batch threshold is reached."""
         self.buffer.check_process()
+        self._start_timer()
         envelope = self._build_event(event_type=event_type, payload=payload, **kwargs)
         body = self._serialize(envelope)
         async with self._event_lock:
@@ -307,9 +331,42 @@ class AsyncBlocklogClient(_BaseBlocklogClient):
         """Download an authoritative receipt artifact for offline verification."""
         return await self.executions.export_receipt(receipt_id)
 
-    async def aclose(self) -> None:
-        """Close the underlying async HTTP transport."""
+    async def aclose(self, *, timeout: float | None = None) -> dict[str, Any]:
+        """Stop the background flush, deliver queued events within ``timeout``
+        (default ``config.close_timeout``), and close the transport.
+
+        Undelivered events are never discarded; see ``BlocklogClient.close``.
+        """
+        self._closed = True
+        if self._timer_task is not None:
+            self._timer_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await self._timer_task  # its errors were already logged
+            self._timer_task = None
+        limit = self.config.close_timeout if timeout is None else timeout
+        error: str | None = None
+        try:
+            self.buffer.check_process()
+            if limit > 0:
+                await asyncio.wait_for(self.flush(), timeout=limit)
+        except TimeoutError:
+            error = f"flush did not finish within {limit} seconds"
+        except Exception as exc:  # noqa: BLE001 - reported, events stay queued
+            error = str(exc) or type(exc).__name__
+        pending: int | None
+        try:
+            pending = (await self.queue_health()).pending_events
+        except Exception:  # noqa: BLE001
+            pending = None
+        if error or pending:
+            logger.warning(
+                "Blocklog client closed with %s undelivered event(s)%s%s",
+                pending if pending is not None else "unknown",
+                " kept in the SQLite spool" if self.buffer.path else "; they are lost when this process exits",
+                f": {error}" if error else "",
+            )
         await self.transport.aclose()
+        return {"ok": not error and pending == 0, "pending": pending, "error": error}
 
     async def __aenter__(self) -> Self:
         return self

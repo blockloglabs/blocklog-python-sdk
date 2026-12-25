@@ -6,16 +6,18 @@ from blocklog.signing.event_attestation import EventAttestationConfig
 
 
 class BlocklogConfig(BaseModel):
+    # Only BLOCKLOG_-prefixed variables are read. The generic API_KEY and
+    # BACKEND_URL fallbacks could send another service's credential to Blocklog,
+    # or Blocklog events to another service's URL.
     base_url: str = Field(
         default_factory=lambda: (
             getenv("BLOCKLOG_BASE_URL")
-            or getenv("BACKEND_URL")
             or "https://api.blocklogsecurity.com/api/v1"
         )
     )
     api_key: str = Field(
         repr=False,
-        default_factory=lambda: getenv("BLOCKLOG_API_KEY") or getenv("API_KEY") or ""
+        default_factory=lambda: getenv("BLOCKLOG_API_KEY") or ""
     )
     access_token: str = Field(
         repr=False,
@@ -51,8 +53,17 @@ class BlocklogConfig(BaseModel):
         le=1000,
         validate_default=True,
     )
+    # Seconds between background flushes of queued events; 0 disables them.
     flush_interval: float = Field(
-        default_factory=lambda: float(getenv("BLOCKLOG_FLUSH_INTERVAL", "2"))
+        default_factory=lambda: float(getenv("BLOCKLOG_FLUSH_INTERVAL", "2")),
+        ge=0,
+        validate_default=True,
+    )
+    # Longest time close()/aclose() spend delivering queued events.
+    close_timeout: float = Field(
+        default_factory=lambda: float(getenv("BLOCKLOG_CLOSE_TIMEOUT", "5")),
+        ge=0,
+        validate_default=True,
     )
     event_queue_path: str | None = None
     event_queue_agent_scope: bool = False

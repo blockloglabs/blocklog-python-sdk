@@ -126,9 +126,14 @@ errors never dead-letter events; they stay queued. Opt-in
 `event_queue_retention_seconds` quarantines expired rows and keeps them within
 the quota. Inspect counts with `queue_health()`, reasons with `dead_letters()`,
 and use `requeue_dead_letter()` or `discard_dead_letter()` as appropriate. A logical discard does not securely erase disk blocks or backups.
-A corrupt record stops delivery pending operator recovery. The spool has no
-timed flush. Create a new client after forking. Context managers close
-the HTTP pool. They leave the decision to flush with the caller.
+A corrupt record stops delivery pending operator recovery. Queued events are
+flushed every `flush_interval` seconds (default 2) from a background thread or
+task. Create a new client after forking; a forked child never delivers or
+closes its parent's queue. `close()`, `aclose()` and the context managers stop
+the timer and deliver queued events for at most `close_timeout` seconds (default
+5) before closing the HTTP pool. They return `{"ok", "pending", "error"}` and log
+a warning when events remain: a SQLite spool keeps them for the next client; an
+in-memory queue loses them when the process exits.
 
 The field filter replaces exact, case-sensitive names recursively in event
 `data` and `agent_metadata`, after middleware and before signing or queueing.

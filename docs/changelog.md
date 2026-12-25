@@ -14,8 +14,25 @@ All notable changes to the Blocklog Python SDK will be documented in this file.
   moves the refused event to the dead-letter queue with the reason. This also
   works for the in-memory queue, which had no dead-letter queue.
 
+- `flush_interval` was documented but nothing read it: queued events waited for
+  the next batch or an explicit `flush()`. A background flush now runs every
+  `flush_interval` seconds (thread for `BlocklogClient`, task for
+  `AsyncBlocklogClient`); it never runs in a forked child.
+- `close()`, `aclose()` and the context managers closed the HTTP pool without
+  delivering queued events. They now flush for at most `close_timeout` seconds
+  and report undelivered events.
+- Receipt verification did not say which fields its signature leaves out.
+  `VerificationResult.unsigned_fields` lists them and a warning names them
+  (for example `metadata`, `created_at`).
+
+### Removed
+- The `API_KEY` and `BACKEND_URL` environment fallbacks. Use `BLOCKLOG_API_KEY`
+  and `BLOCKLOG_BASE_URL`. A process that set only the generic names now gets an
+  empty API key and the default base URL.
+
 ### Added
 - `dead_letters()` returns dead-letter record ids with their reasons.
+- `close_timeout` (`BLOCKLOG_CLOSE_TIMEOUT`, default 5 seconds).
 
 ## [0.2.0] - Initial Public Release
 
