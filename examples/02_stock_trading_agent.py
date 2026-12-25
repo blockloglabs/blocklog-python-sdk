@@ -121,7 +121,11 @@ def run_trading_agent(ticker: str = "TSLA") -> dict:
     print("\n  Verifying decision ")
     try:
         result = blocklog.verify.decision(decision_id)
-        print(f"  ✓ Verification status: {result.get('status', 'verified')}")
+        # VERIFIED only when the content matches its sealed commitment and every
+        # linked log is proven; UNVERIFIED, PENDING or FAILED otherwise.
+        verified = result.get("verified") is True
+        mark = "✓" if verified else "✗"
+        print(f"  {mark} Verification status: {result.get('status', 'UNKNOWN')} (verified={verified})")
     except Exception as e:
         print(f"  (verification skipped in demo mode: {e})")
 
