@@ -57,7 +57,7 @@ def unsigned_fields(receipt: dict[str, Any], *, checked: frozenset[str] = frozen
     bound to the signed artifact) and are not listed.
     """
     if receipt.get("version") == "1.0":
-        excluded = _ATTACHED_FIELDS | {"attestations"}
+        excluded = frozenset(_ATTACHED_FIELDS | {"attestations"})
     else:
         excluded = _LEGACY_UNSIGNED
     return sorted(key for key in receipt if key in excluded and key not in checked)
