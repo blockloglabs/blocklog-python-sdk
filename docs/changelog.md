@@ -4,6 +4,32 @@ All notable changes to the Blocklog Python SDK will be documented in this file.
 
 ## [Unreleased]
 
+### Added
+- Customer-executed actions. `client.execute_customer_action(...)` (and the
+  async form, and `blocklog.execute_customer_action` on the global client)
+  authorizes, waits for or returns a pending approval, consumes the permission,
+  runs your callback at most once and reports the outcome. Ordinary errors and
+  timeouts are reported as `OUTCOME_UNKNOWN`; `ActionNotPerformed` reports
+  `FAILED` or `CANCELLED`. A failed report is retried without rerunning the
+  callback and otherwise returned as `REPORT_PENDING`.
+- `execution_gateway.report_customer_outcome`, `issue_self_reported_record`,
+  `list_self_reported_records`, `get_self_reported_record`,
+  `export_self_reported_record` and `verify_self_reported_record_online`.
+  `verify` and `consume` accept `execution_mode`; `record_outcome` accepts
+  `external_reference` and `evidence_hash`.
+- `blocklog.verify_self_reported_record`: offline verification of signed
+  self-reported records (`blocklog-self-reported-record/1.0`), checked against
+  the shared cross-language vectors. Results always say `authoritative: false`
+  and `outcome_independently_verified: false`.
+
+### Changed
+- `execute_consequential_action` refuses a policy in customer-executed mode
+  (status `CUSTOMER_EXECUTED_MODE`) before verifying or consuming, and pins
+  `execution_mode="adapter"` on verify and consume.
+- The receipt verifier rejects a self-reported record instead of reporting
+  signature or hash errors.
+- Messages and docs no longer assume a trusted provider adapter ships.
+
 ### Fixed
 - With a backend that has the matching fix, `client.verify.log` and
   `client.verify.batch` raise `ConflictError` (409) when verification ran and

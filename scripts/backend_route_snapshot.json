@@ -1,6 +1,6 @@
 {
   "info": {
-    "backend_revision": "3d6b5ded7cded7d9051f4ddb59f4a2ed6e6e54c4"
+    "backend_revision": "7a49bf36172e277befa078e43e6461272adf74e7"
   },
   "paths": {
     "/.well-known/blocklog-keys.json": [
@@ -274,6 +274,10 @@
     "/api/v1/execution/executions/{execution_id}/outcome": [
       "post"
     ],
+    "/api/v1/execution/executions/{execution_id}/self-reported-records": [
+      "get",
+      "post"
+    ],
     "/api/v1/execution/policies": [
       "get",
       "post"
@@ -286,6 +290,15 @@
     ],
     "/api/v1/execution/risk": [
       "post"
+    ],
+    "/api/v1/execution/self-reported-records/verify": [
+      "post"
+    ],
+    "/api/v1/execution/self-reported-records/{record_id}": [
+      "get"
+    ],
+    "/api/v1/execution/self-reported-records/{record_id}/export": [
+      "get"
     ],
     "/api/v1/execution/simulations": [
       "post"

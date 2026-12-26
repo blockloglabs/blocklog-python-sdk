@@ -440,6 +440,12 @@ class ReceiptVerifier:
         """Perform complete cryptographic verification of an execution receipt."""
         if not isinstance(receipt_data, dict):
             return VerificationResult().add_error("Receipt must be an object")
+        if "record_type" in receipt_data:
+            # Receipts carry no record_type; a self-reported record is never a receipt.
+            return VerificationResult().add_error(
+                f"This is a {receipt_data.get('record_type')!s} self-reported record, not an authoritative "
+                "receipt; verify it with blocklog.verify_self_reported_record"
+            )
 
         if (
             verify_signature

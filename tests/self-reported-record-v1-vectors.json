@@ -1,0 +1,1140 @@
+{
+ "format": "blocklog-self-reported-record/1.0",
+ "signing_domain": "blocklog-self-reported-record/1.0\n",
+ "meaning": "Proves what Blocklog authorized and what the customer reported. Does not prove the action happened.",
+ "note": "Test keys only, derived from public seeds. Never trust them outside tests.",
+ "trust_roots": {
+  "blocklog:execution:3ef68bb6f97b3f43": {
+   "public_key": "3ef68bb6f97b3f43c527021fdfedb8bd6078425067d1c53cf7ff41372dbcd252",
+   "status": "active"
+  },
+  "blocklog:execution:91387aa9cec3f9d7": {
+   "public_key": "91387aa9cec3f9d7151df3e81f12b34d2426a614c71eec5c259a58218237abdc",
+   "status": "revoked"
+  }
+ },
+ "vectors": [
+  {
+   "id": "on-time-self-report",
+   "description": "A customer report made before the deadline.",
+   "document": {
+    "record_type": "blocklog-self-reported-record/1.0",
+    "record_id": "srr_0f3c2a9e5b7d4c1e8a6b2d9f0e1c3a5b",
+    "kind": "OUTCOME",
+    "meaning": "Proves what Blocklog authorized and what the customer reported. Does not prove the action happened.",
+    "authoritative": false,
+    "outcome_independently_verified": false,
+    "workspace_id": "acme-payments",
+    "execution_id": "exec_6e2b9c1d4f8a4b3c9d0e7f1a2b3c4d5e",
+    "action": {
+     "action_type": "financial.payment.transfer",
+     "processor": "acme.bank.v1",
+     "amount_minor": "125000",
+     "currency": "EUR",
+     "destination": "acct_beneficiary_42"
+    },
+    "authorization": {
+     "policy_id": "4c9a1f6e-2b3d-4e5f-8a7b-9c0d1e2f3a4b",
+     "policy_version": "3",
+     "policy_digest": "08218ea41c5b6969412b2c8b51a320165e20778091acbda76ea039413fd664c7",
+     "decision": "APPROVED",
+     "approval": null,
+     "token_id": "7d1e2f3a-4b5c-4d6e-9f0a-1b2c3d4e5f6a",
+     "token_consumed_at": "2026-12-26T09:15:02.123456Z"
+    },
+    "report": {
+     "outcome": "SUCCEEDED",
+     "outcome_source": "SELF_REPORTED",
+     "reason": null,
+     "reporter": {
+      "key_id": "key_live_reporter",
+      "registry_agent_id": null
+     },
+     "reported_at": "2026-12-26T09:15:40.000001Z",
+     "external_reference": "bank_tx_000912",
+     "evidence_hash": "d19c65cec27145220be27cd87adb9b6a71f21810f4fd68c3e1991da388ed3ba1",
+     "late": false,
+     "report_deadline": "2026-12-26T10:15:02.123456Z",
+     "related_record_id": null
+    },
+    "issued_at": "2026-12-26T09:15:40.250000Z",
+    "signer_key_id": "blocklog:execution:3ef68bb6f97b3f43",
+    "signature": "0d5c66525fa343d0bca954958173bfd86580d642ddd79360053cb7ed02afd5d74ddf7c0d45a59da6dc1cfca783d2dd790d4dfc38489e449c15ac63af53d99c04"
+   },
+   "expected": {
+    "signature_status": "valid",
+    "signature_valid": true
+   },
+   "signing_bytes_sha256": "e8469f70dfdf74cdc28e55768a949477a30e1979c1550fab5a9133c145ef6c4f"
+  },
+  {
+   "id": "not-reported",
+   "description": "No report by the deadline: OUTCOME_UNKNOWN, reason 'not reported'.",
+   "document": {
+    "record_type": "blocklog-self-reported-record/1.0",
+    "record_id": "srr_0f3c2a9e5b7d4c1e8a6b2d9f0e1c3a5b",
+    "kind": "OUTCOME",
+    "meaning": "Proves what Blocklog authorized and what the customer reported. Does not prove the action happened.",
+    "authoritative": false,
+    "outcome_independently_verified": false,
+    "workspace_id": "acme-payments",
+    "execution_id": "exec_6e2b9c1d4f8a4b3c9d0e7f1a2b3c4d5e",
+    "action": {
+     "action_type": "financial.payment.transfer",
+     "processor": "acme.bank.v1",
+     "amount_minor": "125000",
+     "currency": "EUR",
+     "destination": "acct_beneficiary_42"
+    },
+    "authorization": {
+     "policy_id": "4c9a1f6e-2b3d-4e5f-8a7b-9c0d1e2f3a4b",
+     "policy_version": "3",
+     "policy_digest": "08218ea41c5b6969412b2c8b51a320165e20778091acbda76ea039413fd664c7",
+     "decision": "APPROVED",
+     "approval": null,
+     "token_id": "7d1e2f3a-4b5c-4d6e-9f0a-1b2c3d4e5f6a",
+     "token_consumed_at": "2026-12-26T09:15:02.123456Z"
+    },
+    "report": {
+     "outcome": "OUTCOME_UNKNOWN",
+     "outcome_source": "NOT_REPORTED",
+     "reason": "not reported",
+     "reporter": null,
+     "reported_at": null,
+     "external_reference": null,
+     "evidence_hash": null,
+     "late": false,
+     "report_deadline": "2026-12-26T10:15:02.123456Z",
+     "related_record_id": null
+    },
+    "issued_at": "2026-12-26T10:15:30Z",
+    "signer_key_id": "blocklog:execution:3ef68bb6f97b3f43",
+    "signature": "ea8adfa6709c4f6e01e7f970d640c9c961e55c2c96e2223e16f993cc2cdbdb169a3a427b47f0a2230f85c2a8ef0e8c720780d1ba1dc52db9f87df8fb03bfdc0e"
+   },
+   "expected": {
+    "signature_status": "valid",
+    "signature_valid": true
+   },
+   "signing_bytes_sha256": "0886d5e5b58a13a6be539fd37e25430dac8fa5913457bfcc3515ac656dc273f1"
+  },
+  {
+   "id": "late-report",
+   "description": "A report after the deadline, kept as its own record.",
+   "document": {
+    "record_type": "blocklog-self-reported-record/1.0",
+    "record_id": "srr_9e8d7c6b5a4f43e2a1b0c9d8e7f6a5b4",
+    "kind": "LATE_OUTCOME",
+    "meaning": "Proves what Blocklog authorized and what the customer reported. Does not prove the action happened.",
+    "authoritative": false,
+    "outcome_independently_verified": false,
+    "workspace_id": "acme-payments",
+    "execution_id": "exec_6e2b9c1d4f8a4b3c9d0e7f1a2b3c4d5e",
+    "action": {
+     "action_type": "financial.payment.transfer",
+     "processor": "acme.bank.v1",
+     "amount_minor": "125000",
+     "currency": "EUR",
+     "destination": "acct_beneficiary_42"
+    },
+    "authorization": {
+     "policy_id": "4c9a1f6e-2b3d-4e5f-8a7b-9c0d1e2f3a4b",
+     "policy_version": "3",
+     "policy_digest": "08218ea41c5b6969412b2c8b51a320165e20778091acbda76ea039413fd664c7",
+     "decision": "APPROVED",
+     "approval": null,
+     "token_id": "7d1e2f3a-4b5c-4d6e-9f0a-1b2c3d4e5f6a",
+     "token_consumed_at": "2026-12-26T09:15:02.123456Z"
+    },
+    "report": {
+     "outcome": "FAILED",
+     "outcome_source": "SELF_REPORTED",
+     "reason": null,
+     "reporter": {
+      "key_id": "key_live_reporter",
+      "registry_agent_id": null
+     },
+     "reported_at": "2026-12-26T11:02:00Z",
+     "external_reference": "bank_tx_000912",
+     "evidence_hash": "d19c65cec27145220be27cd87adb9b6a71f21810f4fd68c3e1991da388ed3ba1",
+     "late": true,
+     "report_deadline": "2026-12-26T10:15:02.123456Z",
+     "related_record_id": "srr_1a2b3c4d5e6f47089a0b1c2d3e4f5a6b"
+    },
+    "issued_at": "2026-12-26T09:15:40.250000Z",
+    "signer_key_id": "blocklog:execution:3ef68bb6f97b3f43",
+    "signature": "9d501a0e9d2621cb8c173b96f0dbbba95f3b698b5af7c39192ef3e44515a2c33671af04ba021cb42ece65eed7e0f661bdd7997e8b3bafd425cf0d035f67c0802"
+   },
+   "expected": {
+    "signature_status": "valid",
+    "signature_valid": true
+   },
+   "signing_bytes_sha256": "f867c3c24aebb73bc48052c19d20fda185ccc2b5e768324110e4974a504f28ae"
+  },
+  {
+   "id": "non-ascii-nfc",
+   "description": "Non-ASCII text, signed as NFC canonical JSON.",
+   "document": {
+    "record_type": "blocklog-self-reported-record/1.0",
+    "record_id": "srr_0f3c2a9e5b7d4c1e8a6b2d9f0e1c3a5b",
+    "kind": "OUTCOME",
+    "meaning": "Proves what Blocklog authorized and what the customer reported. Does not prove the action happened.",
+    "authoritative": false,
+    "outcome_independently_verified": false,
+    "workspace_id": "acme-payments",
+    "execution_id": "exec_6e2b9c1d4f8a4b3c9d0e7f1a2b3c4d5e",
+    "action": {
+     "action_type": "financial.payment.transfer",
+     "processor": "acme.bank.v1",
+     "amount_minor": "125000",
+     "currency": "EUR",
+     "destination": "Zürich — Café 東京 🚀"
+    },
+    "authorization": {
+     "policy_id": "4c9a1f6e-2b3d-4e5f-8a7b-9c0d1e2f3a4b",
+     "policy_version": "3",
+     "policy_digest": "08218ea41c5b6969412b2c8b51a320165e20778091acbda76ea039413fd664c7",
+     "decision": "APPROVED",
+     "approval": null,
+     "token_id": "7d1e2f3a-4b5c-4d6e-9f0a-1b2c3d4e5f6a",
+     "token_consumed_at": "2026-12-26T09:15:02.123456Z"
+    },
+    "report": {
+     "outcome": "SUCCEEDED",
+     "outcome_source": "SELF_REPORTED",
+     "reason": null,
+     "reporter": {
+      "key_id": "key_live_reporter",
+      "registry_agent_id": null
+     },
+     "reported_at": "2026-12-26T09:15:40.000001Z",
+     "external_reference": "réf-№42-ñ",
+     "evidence_hash": "d19c65cec27145220be27cd87adb9b6a71f21810f4fd68c3e1991da388ed3ba1",
+     "late": false,
+     "report_deadline": "2026-12-26T10:15:02.123456Z",
+     "related_record_id": null
+    },
+    "issued_at": "2026-12-26T09:15:40.250000Z",
+    "signer_key_id": "blocklog:execution:3ef68bb6f97b3f43",
+    "signature": "e4940510898ae73c0c625c85073d22727beeb402b443188854ea286d89af61dbb9760376b9bc76ab137161be97e17aed1d5f965de1ae3e3a860bffb15bfdf90a"
+   },
+   "expected": {
+    "signature_status": "valid",
+    "signature_valid": true
+   },
+   "signing_bytes_sha256": "0e2ee06d2358f31c8de460bdcafca190bd172df13c4959892a2b8915020e196f"
+  },
+  {
+   "id": "non-ascii-nfd-input",
+   "description": "The same record with decomposed (NFD) text: canonical JSON normalises it.",
+   "document": {
+    "record_type": "blocklog-self-reported-record/1.0",
+    "record_id": "srr_0f3c2a9e5b7d4c1e8a6b2d9f0e1c3a5b",
+    "kind": "OUTCOME",
+    "meaning": "Proves what Blocklog authorized and what the customer reported. Does not prove the action happened.",
+    "authoritative": false,
+    "outcome_independently_verified": false,
+    "workspace_id": "acme-payments",
+    "execution_id": "exec_6e2b9c1d4f8a4b3c9d0e7f1a2b3c4d5e",
+    "action": {
+     "action_type": "financial.payment.transfer",
+     "processor": "acme.bank.v1",
+     "amount_minor": "125000",
+     "currency": "EUR",
+     "destination": "Zürich — Café 東京 🚀"
+    },
+    "authorization": {
+     "policy_id": "4c9a1f6e-2b3d-4e5f-8a7b-9c0d1e2f3a4b",
+     "policy_version": "3",
+     "policy_digest": "08218ea41c5b6969412b2c8b51a320165e20778091acbda76ea039413fd664c7",
+     "decision": "APPROVED",
+     "approval": null,
+     "token_id": "7d1e2f3a-4b5c-4d6e-9f0a-1b2c3d4e5f6a",
+     "token_consumed_at": "2026-12-26T09:15:02.123456Z"
+    },
+    "report": {
+     "outcome": "SUCCEEDED",
+     "outcome_source": "SELF_REPORTED",
+     "reason": null,
+     "reporter": {
+      "key_id": "key_live_reporter",
+      "registry_agent_id": null
+     },
+     "reported_at": "2026-12-26T09:15:40.000001Z",
+     "external_reference": "réf-№42-ñ",
+     "evidence_hash": "d19c65cec27145220be27cd87adb9b6a71f21810f4fd68c3e1991da388ed3ba1",
+     "late": false,
+     "report_deadline": "2026-12-26T10:15:02.123456Z",
+     "related_record_id": null
+    },
+    "issued_at": "2026-12-26T09:15:40.250000Z",
+    "signer_key_id": "blocklog:execution:3ef68bb6f97b3f43",
+    "signature": "e4940510898ae73c0c625c85073d22727beeb402b443188854ea286d89af61dbb9760376b9bc76ab137161be97e17aed1d5f965de1ae3e3a860bffb15bfdf90a"
+   },
+   "expected": {
+    "signature_status": "valid",
+    "signature_valid": true
+   },
+   "signing_bytes_sha256": "0e2ee06d2358f31c8de460bdcafca190bd172df13c4959892a2b8915020e196f"
+  },
+  {
+   "id": "large-amount",
+   "description": "An amount far beyond 64-bit integers, carried as a decimal string.",
+   "document": {
+    "record_type": "blocklog-self-reported-record/1.0",
+    "record_id": "srr_0f3c2a9e5b7d4c1e8a6b2d9f0e1c3a5b",
+    "kind": "OUTCOME",
+    "meaning": "Proves what Blocklog authorized and what the customer reported. Does not prove the action happened.",
+    "authoritative": false,
+    "outcome_independently_verified": false,
+    "workspace_id": "acme-payments",
+    "execution_id": "exec_6e2b9c1d4f8a4b3c9d0e7f1a2b3c4d5e",
+    "action": {
+     "action_type": "financial.payment.transfer",
+     "processor": "acme.bank.v1",
+     "amount_minor": "123456789012345678901234567890",
+     "currency": "EUR",
+     "destination": "acct_beneficiary_42"
+    },
+    "authorization": {
+     "policy_id": "4c9a1f6e-2b3d-4e5f-8a7b-9c0d1e2f3a4b",
+     "policy_version": "3",
+     "policy_digest": "08218ea41c5b6969412b2c8b51a320165e20778091acbda76ea039413fd664c7",
+     "decision": "APPROVED",
+     "approval": null,
+     "token_id": "7d1e2f3a-4b5c-4d6e-9f0a-1b2c3d4e5f6a",
+     "token_consumed_at": "2026-12-26T09:15:02.123456Z"
+    },
+    "report": {
+     "outcome": "SUCCEEDED",
+     "outcome_source": "SELF_REPORTED",
+     "reason": null,
+     "reporter": {
+      "key_id": "key_live_reporter",
+      "registry_agent_id": null
+     },
+     "reported_at": "2026-12-26T09:15:40.000001Z",
+     "external_reference": "bank_tx_000912",
+     "evidence_hash": "d19c65cec27145220be27cd87adb9b6a71f21810f4fd68c3e1991da388ed3ba1",
+     "late": false,
+     "report_deadline": "2026-12-26T10:15:02.123456Z",
+     "related_record_id": null
+    },
+    "issued_at": "2026-12-26T09:15:40.250000Z",
+    "signer_key_id": "blocklog:execution:3ef68bb6f97b3f43",
+    "signature": "18aee1a42e8c6dc0e3468bb7dd28b3e33deb4c9fda3ab6df11ad0831e242533996c0e63531b5bb08fd6ba7e146ee614e120629bf98568cf2bc989a4c52c32304"
+   },
+   "expected": {
+    "signature_status": "valid",
+    "signature_valid": true
+   },
+   "signing_bytes_sha256": "84e191a0f6ed32cd1e11d2d15b13d7cca6c00c7e14736a98d71dad2238eb692f"
+  },
+  {
+   "id": "with-approval",
+   "description": "An action approved by a person, with the approval proof.",
+   "document": {
+    "record_type": "blocklog-self-reported-record/1.0",
+    "record_id": "srr_0f3c2a9e5b7d4c1e8a6b2d9f0e1c3a5b",
+    "kind": "OUTCOME",
+    "meaning": "Proves what Blocklog authorized and what the customer reported. Does not prove the action happened.",
+    "authoritative": false,
+    "outcome_independently_verified": false,
+    "workspace_id": "acme-payments",
+    "execution_id": "exec_6e2b9c1d4f8a4b3c9d0e7f1a2b3c4d5e",
+    "action": {
+     "action_type": "financial.payment.transfer",
+     "processor": "acme.bank.v1",
+     "amount_minor": "125000",
+     "currency": "EUR",
+     "destination": "acct_beneficiary_42"
+    },
+    "authorization": {
+     "policy_id": "4c9a1f6e-2b3d-4e5f-8a7b-9c0d1e2f3a4b",
+     "policy_version": "3",
+     "policy_digest": "08218ea41c5b6969412b2c8b51a320165e20778091acbda76ea039413fd664c7",
+     "decision": "APPROVED",
+     "approval": {
+      "approval_id": "9b8a7c6d-5e4f-4a3b-8c2d-1e0f9a8b7c6d",
+      "proof_hash": "58133159617f66c02902d90ae2bb15d5cceff240a5f5e1243c58b04f5e603a9a"
+     },
+     "token_id": "7d1e2f3a-4b5c-4d6e-9f0a-1b2c3d4e5f6a",
+     "token_consumed_at": "2026-12-26T09:15:02.123456Z"
+    },
+    "report": {
+     "outcome": "SUCCEEDED",
+     "outcome_source": "SELF_REPORTED",
+     "reason": null,
+     "reporter": {
+      "key_id": "key_live_reporter",
+      "registry_agent_id": null
+     },
+     "reported_at": "2026-12-26T09:15:40.000001Z",
+     "external_reference": "bank_tx_000912",
+     "evidence_hash": "d19c65cec27145220be27cd87adb9b6a71f21810f4fd68c3e1991da388ed3ba1",
+     "late": false,
+     "report_deadline": "2026-12-26T10:15:02.123456Z",
+     "related_record_id": null
+    },
+    "issued_at": "2026-12-26T09:15:40.250000Z",
+    "signer_key_id": "blocklog:execution:3ef68bb6f97b3f43",
+    "signature": "8bc9c5765820203f95c665ba880083e6031b728fba53148d00212c160f13520c0a3d7946c2415811744962e22038f045763d1d4134b05e24b2a20e4dbd2db80e"
+   },
+   "expected": {
+    "signature_status": "valid",
+    "signature_valid": true
+   },
+   "signing_bytes_sha256": "fc152e8ed97f1e2f730ac497caedc264123f3f58902f42c9ac15917d79d9dcf4"
+  },
+  {
+   "id": "tampered-outcome",
+   "description": "Outcome changed after signing.",
+   "document": {
+    "record_type": "blocklog-self-reported-record/1.0",
+    "record_id": "srr_0f3c2a9e5b7d4c1e8a6b2d9f0e1c3a5b",
+    "kind": "OUTCOME",
+    "meaning": "Proves what Blocklog authorized and what the customer reported. Does not prove the action happened.",
+    "authoritative": false,
+    "outcome_independently_verified": false,
+    "workspace_id": "acme-payments",
+    "execution_id": "exec_6e2b9c1d4f8a4b3c9d0e7f1a2b3c4d5e",
+    "action": {
+     "action_type": "financial.payment.transfer",
+     "processor": "acme.bank.v1",
+     "amount_minor": "125000",
+     "currency": "EUR",
+     "destination": "acct_beneficiary_42"
+    },
+    "authorization": {
+     "policy_id": "4c9a1f6e-2b3d-4e5f-8a7b-9c0d1e2f3a4b",
+     "policy_version": "3",
+     "policy_digest": "08218ea41c5b6969412b2c8b51a320165e20778091acbda76ea039413fd664c7",
+     "decision": "APPROVED",
+     "approval": null,
+     "token_id": "7d1e2f3a-4b5c-4d6e-9f0a-1b2c3d4e5f6a",
+     "token_consumed_at": "2026-12-26T09:15:02.123456Z"
+    },
+    "report": {
+     "outcome": "FAILED",
+     "outcome_source": "SELF_REPORTED",
+     "reason": null,
+     "reporter": {
+      "key_id": "key_live_reporter",
+      "registry_agent_id": null
+     },
+     "reported_at": "2026-12-26T09:15:40.000001Z",
+     "external_reference": "bank_tx_000912",
+     "evidence_hash": "d19c65cec27145220be27cd87adb9b6a71f21810f4fd68c3e1991da388ed3ba1",
+     "late": false,
+     "report_deadline": "2026-12-26T10:15:02.123456Z",
+     "related_record_id": null
+    },
+    "issued_at": "2026-12-26T09:15:40.250000Z",
+    "signer_key_id": "blocklog:execution:3ef68bb6f97b3f43",
+    "signature": "0d5c66525fa343d0bca954958173bfd86580d642ddd79360053cb7ed02afd5d74ddf7c0d45a59da6dc1cfca783d2dd790d4dfc38489e449c15ac63af53d99c04"
+   },
+   "expected": {
+    "signature_status": "invalid",
+    "signature_valid": false
+   },
+   "signing_bytes_sha256": "f592eeb932730f149d4a04045cdd0c54b8f4f42d80529216a1bed1149f538cd9"
+  },
+  {
+   "id": "tampered-amount",
+   "description": "Amount changed after signing.",
+   "document": {
+    "record_type": "blocklog-self-reported-record/1.0",
+    "record_id": "srr_0f3c2a9e5b7d4c1e8a6b2d9f0e1c3a5b",
+    "kind": "OUTCOME",
+    "meaning": "Proves what Blocklog authorized and what the customer reported. Does not prove the action happened.",
+    "authoritative": false,
+    "outcome_independently_verified": false,
+    "workspace_id": "acme-payments",
+    "execution_id": "exec_6e2b9c1d4f8a4b3c9d0e7f1a2b3c4d5e",
+    "action": {
+     "action_type": "financial.payment.transfer",
+     "processor": "acme.bank.v1",
+     "amount_minor": "125001",
+     "currency": "EUR",
+     "destination": "acct_beneficiary_42"
+    },
+    "authorization": {
+     "policy_id": "4c9a1f6e-2b3d-4e5f-8a7b-9c0d1e2f3a4b",
+     "policy_version": "3",
+     "policy_digest": "08218ea41c5b6969412b2c8b51a320165e20778091acbda76ea039413fd664c7",
+     "decision": "APPROVED",
+     "approval": null,
+     "token_id": "7d1e2f3a-4b5c-4d6e-9f0a-1b2c3d4e5f6a",
+     "token_consumed_at": "2026-12-26T09:15:02.123456Z"
+    },
+    "report": {
+     "outcome": "SUCCEEDED",
+     "outcome_source": "SELF_REPORTED",
+     "reason": null,
+     "reporter": {
+      "key_id": "key_live_reporter",
+      "registry_agent_id": null
+     },
+     "reported_at": "2026-12-26T09:15:40.000001Z",
+     "external_reference": "bank_tx_000912",
+     "evidence_hash": "d19c65cec27145220be27cd87adb9b6a71f21810f4fd68c3e1991da388ed3ba1",
+     "late": false,
+     "report_deadline": "2026-12-26T10:15:02.123456Z",
+     "related_record_id": null
+    },
+    "issued_at": "2026-12-26T09:15:40.250000Z",
+    "signer_key_id": "blocklog:execution:3ef68bb6f97b3f43",
+    "signature": "0d5c66525fa343d0bca954958173bfd86580d642ddd79360053cb7ed02afd5d74ddf7c0d45a59da6dc1cfca783d2dd790d4dfc38489e449c15ac63af53d99c04"
+   },
+   "expected": {
+    "signature_status": "invalid",
+    "signature_valid": false
+   },
+   "signing_bytes_sha256": "5040055e216e5290db9d058d1ef1ebc2f2cad90235adb7a62c9e15cfd3399234"
+  },
+  {
+   "id": "tampered-reporter",
+   "description": "Reporter changed after signing.",
+   "document": {
+    "record_type": "blocklog-self-reported-record/1.0",
+    "record_id": "srr_0f3c2a9e5b7d4c1e8a6b2d9f0e1c3a5b",
+    "kind": "OUTCOME",
+    "meaning": "Proves what Blocklog authorized and what the customer reported. Does not prove the action happened.",
+    "authoritative": false,
+    "outcome_independently_verified": false,
+    "workspace_id": "acme-payments",
+    "execution_id": "exec_6e2b9c1d4f8a4b3c9d0e7f1a2b3c4d5e",
+    "action": {
+     "action_type": "financial.payment.transfer",
+     "processor": "acme.bank.v1",
+     "amount_minor": "125000",
+     "currency": "EUR",
+     "destination": "acct_beneficiary_42"
+    },
+    "authorization": {
+     "policy_id": "4c9a1f6e-2b3d-4e5f-8a7b-9c0d1e2f3a4b",
+     "policy_version": "3",
+     "policy_digest": "08218ea41c5b6969412b2c8b51a320165e20778091acbda76ea039413fd664c7",
+     "decision": "APPROVED",
+     "approval": null,
+     "token_id": "7d1e2f3a-4b5c-4d6e-9f0a-1b2c3d4e5f6a",
+     "token_consumed_at": "2026-12-26T09:15:02.123456Z"
+    },
+    "report": {
+     "outcome": "SUCCEEDED",
+     "outcome_source": "SELF_REPORTED",
+     "reason": null,
+     "reporter": {
+      "key_id": "key_live_someone_else",
+      "registry_agent_id": null
+     },
+     "reported_at": "2026-12-26T09:15:40.000001Z",
+     "external_reference": "bank_tx_000912",
+     "evidence_hash": "d19c65cec27145220be27cd87adb9b6a71f21810f4fd68c3e1991da388ed3ba1",
+     "late": false,
+     "report_deadline": "2026-12-26T10:15:02.123456Z",
+     "related_record_id": null
+    },
+    "issued_at": "2026-12-26T09:15:40.250000Z",
+    "signer_key_id": "blocklog:execution:3ef68bb6f97b3f43",
+    "signature": "0d5c66525fa343d0bca954958173bfd86580d642ddd79360053cb7ed02afd5d74ddf7c0d45a59da6dc1cfca783d2dd790d4dfc38489e449c15ac63af53d99c04"
+   },
+   "expected": {
+    "signature_status": "invalid",
+    "signature_valid": false
+   },
+   "signing_bytes_sha256": "d8af59b72d04474b749cfd25f5237e3e21a386356263e41c6c29d5405d4fa212"
+  },
+  {
+   "id": "tampered-evidence-hash",
+   "description": "Evidence hash changed after signing.",
+   "document": {
+    "record_type": "blocklog-self-reported-record/1.0",
+    "record_id": "srr_0f3c2a9e5b7d4c1e8a6b2d9f0e1c3a5b",
+    "kind": "OUTCOME",
+    "meaning": "Proves what Blocklog authorized and what the customer reported. Does not prove the action happened.",
+    "authoritative": false,
+    "outcome_independently_verified": false,
+    "workspace_id": "acme-payments",
+    "execution_id": "exec_6e2b9c1d4f8a4b3c9d0e7f1a2b3c4d5e",
+    "action": {
+     "action_type": "financial.payment.transfer",
+     "processor": "acme.bank.v1",
+     "amount_minor": "125000",
+     "currency": "EUR",
+     "destination": "acct_beneficiary_42"
+    },
+    "authorization": {
+     "policy_id": "4c9a1f6e-2b3d-4e5f-8a7b-9c0d1e2f3a4b",
+     "policy_version": "3",
+     "policy_digest": "08218ea41c5b6969412b2c8b51a320165e20778091acbda76ea039413fd664c7",
+     "decision": "APPROVED",
+     "approval": null,
+     "token_id": "7d1e2f3a-4b5c-4d6e-9f0a-1b2c3d4e5f6a",
+     "token_consumed_at": "2026-12-26T09:15:02.123456Z"
+    },
+    "report": {
+     "outcome": "SUCCEEDED",
+     "outcome_source": "SELF_REPORTED",
+     "reason": null,
+     "reporter": {
+      "key_id": "key_live_reporter",
+      "registry_agent_id": null
+     },
+     "reported_at": "2026-12-26T09:15:40.000001Z",
+     "external_reference": "bank_tx_000912",
+     "evidence_hash": "0000000000000000000000000000000000000000000000000000000000000000",
+     "late": false,
+     "report_deadline": "2026-12-26T10:15:02.123456Z",
+     "related_record_id": null
+    },
+    "issued_at": "2026-12-26T09:15:40.250000Z",
+    "signer_key_id": "blocklog:execution:3ef68bb6f97b3f43",
+    "signature": "0d5c66525fa343d0bca954958173bfd86580d642ddd79360053cb7ed02afd5d74ddf7c0d45a59da6dc1cfca783d2dd790d4dfc38489e449c15ac63af53d99c04"
+   },
+   "expected": {
+    "signature_status": "invalid",
+    "signature_valid": false
+   },
+   "signing_bytes_sha256": "3ed7f83b9a7441a3c31b584fdfb3d7a7249198f6adb848ed41b7b8adfc1b3e85"
+  },
+  {
+   "id": "tampered-non-ascii",
+   "description": "One accented letter changed after signing.",
+   "document": {
+    "record_type": "blocklog-self-reported-record/1.0",
+    "record_id": "srr_0f3c2a9e5b7d4c1e8a6b2d9f0e1c3a5b",
+    "kind": "OUTCOME",
+    "meaning": "Proves what Blocklog authorized and what the customer reported. Does not prove the action happened.",
+    "authoritative": false,
+    "outcome_independently_verified": false,
+    "workspace_id": "acme-payments",
+    "execution_id": "exec_6e2b9c1d4f8a4b3c9d0e7f1a2b3c4d5e",
+    "action": {
+     "action_type": "financial.payment.transfer",
+     "processor": "acme.bank.v1",
+     "amount_minor": "125000",
+     "currency": "EUR",
+     "destination": "Zurich — Café 東京 🚀"
+    },
+    "authorization": {
+     "policy_id": "4c9a1f6e-2b3d-4e5f-8a7b-9c0d1e2f3a4b",
+     "policy_version": "3",
+     "policy_digest": "08218ea41c5b6969412b2c8b51a320165e20778091acbda76ea039413fd664c7",
+     "decision": "APPROVED",
+     "approval": null,
+     "token_id": "7d1e2f3a-4b5c-4d6e-9f0a-1b2c3d4e5f6a",
+     "token_consumed_at": "2026-12-26T09:15:02.123456Z"
+    },
+    "report": {
+     "outcome": "SUCCEEDED",
+     "outcome_source": "SELF_REPORTED",
+     "reason": null,
+     "reporter": {
+      "key_id": "key_live_reporter",
+      "registry_agent_id": null
+     },
+     "reported_at": "2026-12-26T09:15:40.000001Z",
+     "external_reference": "réf-№42-ñ",
+     "evidence_hash": "d19c65cec27145220be27cd87adb9b6a71f21810f4fd68c3e1991da388ed3ba1",
+     "late": false,
+     "report_deadline": "2026-12-26T10:15:02.123456Z",
+     "related_record_id": null
+    },
+    "issued_at": "2026-12-26T09:15:40.250000Z",
+    "signer_key_id": "blocklog:execution:3ef68bb6f97b3f43",
+    "signature": "e4940510898ae73c0c625c85073d22727beeb402b443188854ea286d89af61dbb9760376b9bc76ab137161be97e17aed1d5f965de1ae3e3a860bffb15bfdf90a"
+   },
+   "expected": {
+    "signature_status": "invalid",
+    "signature_valid": false
+   },
+   "signing_bytes_sha256": "7f1cff3fd76a7a7de832f0c776e204ded1c6bfb32053d1484733b0634c32bee7"
+  },
+  {
+   "id": "wrong-key",
+   "description": "Signed by an untrusted key while naming the trusted key ID.",
+   "document": {
+    "record_type": "blocklog-self-reported-record/1.0",
+    "record_id": "srr_0f3c2a9e5b7d4c1e8a6b2d9f0e1c3a5b",
+    "kind": "OUTCOME",
+    "meaning": "Proves what Blocklog authorized and what the customer reported. Does not prove the action happened.",
+    "authoritative": false,
+    "outcome_independently_verified": false,
+    "workspace_id": "acme-payments",
+    "execution_id": "exec_6e2b9c1d4f8a4b3c9d0e7f1a2b3c4d5e",
+    "action": {
+     "action_type": "financial.payment.transfer",
+     "processor": "acme.bank.v1",
+     "amount_minor": "125000",
+     "currency": "EUR",
+     "destination": "acct_beneficiary_42"
+    },
+    "authorization": {
+     "policy_id": "4c9a1f6e-2b3d-4e5f-8a7b-9c0d1e2f3a4b",
+     "policy_version": "3",
+     "policy_digest": "08218ea41c5b6969412b2c8b51a320165e20778091acbda76ea039413fd664c7",
+     "decision": "APPROVED",
+     "approval": null,
+     "token_id": "7d1e2f3a-4b5c-4d6e-9f0a-1b2c3d4e5f6a",
+     "token_consumed_at": "2026-12-26T09:15:02.123456Z"
+    },
+    "report": {
+     "outcome": "SUCCEEDED",
+     "outcome_source": "SELF_REPORTED",
+     "reason": null,
+     "reporter": {
+      "key_id": "key_live_reporter",
+      "registry_agent_id": null
+     },
+     "reported_at": "2026-12-26T09:15:40.000001Z",
+     "external_reference": "bank_tx_000912",
+     "evidence_hash": "d19c65cec27145220be27cd87adb9b6a71f21810f4fd68c3e1991da388ed3ba1",
+     "late": false,
+     "report_deadline": "2026-12-26T10:15:02.123456Z",
+     "related_record_id": null
+    },
+    "issued_at": "2026-12-26T09:15:40.250000Z",
+    "signer_key_id": "blocklog:execution:3ef68bb6f97b3f43",
+    "signature": "45ff169fe0e0f96d36bcef13e0bdc5543673c905098569b0656f2beea19e536ec747fd4b7ff1a707ca9278086818f9260f9ddad9e193539db4b9ae2d19da8a0f"
+   },
+   "expected": {
+    "signature_status": "invalid",
+    "signature_valid": false
+   },
+   "signing_bytes_sha256": "e8469f70dfdf74cdc28e55768a949477a30e1979c1550fab5a9133c145ef6c4f"
+  },
+  {
+   "id": "unknown-key",
+   "description": "Signed by a key that is not a trust root.",
+   "document": {
+    "record_type": "blocklog-self-reported-record/1.0",
+    "record_id": "srr_0f3c2a9e5b7d4c1e8a6b2d9f0e1c3a5b",
+    "kind": "OUTCOME",
+    "meaning": "Proves what Blocklog authorized and what the customer reported. Does not prove the action happened.",
+    "authoritative": false,
+    "outcome_independently_verified": false,
+    "workspace_id": "acme-payments",
+    "execution_id": "exec_6e2b9c1d4f8a4b3c9d0e7f1a2b3c4d5e",
+    "action": {
+     "action_type": "financial.payment.transfer",
+     "processor": "acme.bank.v1",
+     "amount_minor": "125000",
+     "currency": "EUR",
+     "destination": "acct_beneficiary_42"
+    },
+    "authorization": {
+     "policy_id": "4c9a1f6e-2b3d-4e5f-8a7b-9c0d1e2f3a4b",
+     "policy_version": "3",
+     "policy_digest": "08218ea41c5b6969412b2c8b51a320165e20778091acbda76ea039413fd664c7",
+     "decision": "APPROVED",
+     "approval": null,
+     "token_id": "7d1e2f3a-4b5c-4d6e-9f0a-1b2c3d4e5f6a",
+     "token_consumed_at": "2026-12-26T09:15:02.123456Z"
+    },
+    "report": {
+     "outcome": "SUCCEEDED",
+     "outcome_source": "SELF_REPORTED",
+     "reason": null,
+     "reporter": {
+      "key_id": "key_live_reporter",
+      "registry_agent_id": null
+     },
+     "reported_at": "2026-12-26T09:15:40.000001Z",
+     "external_reference": "bank_tx_000912",
+     "evidence_hash": "d19c65cec27145220be27cd87adb9b6a71f21810f4fd68c3e1991da388ed3ba1",
+     "late": false,
+     "report_deadline": "2026-12-26T10:15:02.123456Z",
+     "related_record_id": null
+    },
+    "issued_at": "2026-12-26T09:15:40.250000Z",
+    "signer_key_id": "blocklog:execution:ca1cd4631419ef84",
+    "signature": "e96eb2a3dad668defa5ee18f1e7b988bdf22a62fd80b1c47f292c91c9d2d80575d67727596e6b0ebac6d7ef9f2db0a8b7b01a8dfed2795cdf2d56971e01e0b04"
+   },
+   "expected": {
+    "signature_status": "unknown_key",
+    "signature_valid": false
+   }
+  },
+  {
+   "id": "revoked-key",
+   "description": "Signed by a revoked key.",
+   "document": {
+    "record_type": "blocklog-self-reported-record/1.0",
+    "record_id": "srr_0f3c2a9e5b7d4c1e8a6b2d9f0e1c3a5b",
+    "kind": "OUTCOME",
+    "meaning": "Proves what Blocklog authorized and what the customer reported. Does not prove the action happened.",
+    "authoritative": false,
+    "outcome_independently_verified": false,
+    "workspace_id": "acme-payments",
+    "execution_id": "exec_6e2b9c1d4f8a4b3c9d0e7f1a2b3c4d5e",
+    "action": {
+     "action_type": "financial.payment.transfer",
+     "processor": "acme.bank.v1",
+     "amount_minor": "125000",
+     "currency": "EUR",
+     "destination": "acct_beneficiary_42"
+    },
+    "authorization": {
+     "policy_id": "4c9a1f6e-2b3d-4e5f-8a7b-9c0d1e2f3a4b",
+     "policy_version": "3",
+     "policy_digest": "08218ea41c5b6969412b2c8b51a320165e20778091acbda76ea039413fd664c7",
+     "decision": "APPROVED",
+     "approval": null,
+     "token_id": "7d1e2f3a-4b5c-4d6e-9f0a-1b2c3d4e5f6a",
+     "token_consumed_at": "2026-12-26T09:15:02.123456Z"
+    },
+    "report": {
+     "outcome": "SUCCEEDED",
+     "outcome_source": "SELF_REPORTED",
+     "reason": null,
+     "reporter": {
+      "key_id": "key_live_reporter",
+      "registry_agent_id": null
+     },
+     "reported_at": "2026-12-26T09:15:40.000001Z",
+     "external_reference": "bank_tx_000912",
+     "evidence_hash": "d19c65cec27145220be27cd87adb9b6a71f21810f4fd68c3e1991da388ed3ba1",
+     "late": false,
+     "report_deadline": "2026-12-26T10:15:02.123456Z",
+     "related_record_id": null
+    },
+    "issued_at": "2026-12-26T09:15:40.250000Z",
+    "signer_key_id": "blocklog:execution:91387aa9cec3f9d7",
+    "signature": "01be640604a2ece36cbb4d4666c09e7a171eb737f4fe106c60629278d37f22f639b593cf1ca536f4173bb695b587984bfd0599c47e12ca285e64230705fc7408"
+   },
+   "expected": {
+    "signature_status": "revoked_key",
+    "signature_valid": false
+   }
+  },
+  {
+   "id": "no-signing-domain",
+   "description": "Signed over canonical JSON alone, as a receipt would be.",
+   "document": {
+    "record_type": "blocklog-self-reported-record/1.0",
+    "record_id": "srr_0f3c2a9e5b7d4c1e8a6b2d9f0e1c3a5b",
+    "kind": "OUTCOME",
+    "meaning": "Proves what Blocklog authorized and what the customer reported. Does not prove the action happened.",
+    "authoritative": false,
+    "outcome_independently_verified": false,
+    "workspace_id": "acme-payments",
+    "execution_id": "exec_6e2b9c1d4f8a4b3c9d0e7f1a2b3c4d5e",
+    "action": {
+     "action_type": "financial.payment.transfer",
+     "processor": "acme.bank.v1",
+     "amount_minor": "125000",
+     "currency": "EUR",
+     "destination": "acct_beneficiary_42"
+    },
+    "authorization": {
+     "policy_id": "4c9a1f6e-2b3d-4e5f-8a7b-9c0d1e2f3a4b",
+     "policy_version": "3",
+     "policy_digest": "08218ea41c5b6969412b2c8b51a320165e20778091acbda76ea039413fd664c7",
+     "decision": "APPROVED",
+     "approval": null,
+     "token_id": "7d1e2f3a-4b5c-4d6e-9f0a-1b2c3d4e5f6a",
+     "token_consumed_at": "2026-12-26T09:15:02.123456Z"
+    },
+    "report": {
+     "outcome": "SUCCEEDED",
+     "outcome_source": "SELF_REPORTED",
+     "reason": null,
+     "reporter": {
+      "key_id": "key_live_reporter",
+      "registry_agent_id": null
+     },
+     "reported_at": "2026-12-26T09:15:40.000001Z",
+     "external_reference": "bank_tx_000912",
+     "evidence_hash": "d19c65cec27145220be27cd87adb9b6a71f21810f4fd68c3e1991da388ed3ba1",
+     "late": false,
+     "report_deadline": "2026-12-26T10:15:02.123456Z",
+     "related_record_id": null
+    },
+    "issued_at": "2026-12-26T09:15:40.250000Z",
+    "signer_key_id": "blocklog:execution:3ef68bb6f97b3f43",
+    "signature": "cc2552450c2044f88d9ff0baa646038de4c1cf96c18475254726d4fc2f94c49b7d713ceb3aeb48db6028b951c8bbabfb00df135c3e6ecbc5e2b025910278cb07"
+   },
+   "expected": {
+    "signature_status": "invalid",
+    "signature_valid": false
+   }
+  },
+  {
+   "id": "swapped-record-type",
+   "description": "record_type changed to another format.",
+   "document": {
+    "record_type": "blocklog-execution-receipt/1.0",
+    "record_id": "srr_0f3c2a9e5b7d4c1e8a6b2d9f0e1c3a5b",
+    "kind": "OUTCOME",
+    "meaning": "Proves what Blocklog authorized and what the customer reported. Does not prove the action happened.",
+    "authoritative": false,
+    "outcome_independently_verified": false,
+    "workspace_id": "acme-payments",
+    "execution_id": "exec_6e2b9c1d4f8a4b3c9d0e7f1a2b3c4d5e",
+    "action": {
+     "action_type": "financial.payment.transfer",
+     "processor": "acme.bank.v1",
+     "amount_minor": "125000",
+     "currency": "EUR",
+     "destination": "acct_beneficiary_42"
+    },
+    "authorization": {
+     "policy_id": "4c9a1f6e-2b3d-4e5f-8a7b-9c0d1e2f3a4b",
+     "policy_version": "3",
+     "policy_digest": "08218ea41c5b6969412b2c8b51a320165e20778091acbda76ea039413fd664c7",
+     "decision": "APPROVED",
+     "approval": null,
+     "token_id": "7d1e2f3a-4b5c-4d6e-9f0a-1b2c3d4e5f6a",
+     "token_consumed_at": "2026-12-26T09:15:02.123456Z"
+    },
+    "report": {
+     "outcome": "SUCCEEDED",
+     "outcome_source": "SELF_REPORTED",
+     "reason": null,
+     "reporter": {
+      "key_id": "key_live_reporter",
+      "registry_agent_id": null
+     },
+     "reported_at": "2026-12-26T09:15:40.000001Z",
+     "external_reference": "bank_tx_000912",
+     "evidence_hash": "d19c65cec27145220be27cd87adb9b6a71f21810f4fd68c3e1991da388ed3ba1",
+     "late": false,
+     "report_deadline": "2026-12-26T10:15:02.123456Z",
+     "related_record_id": null
+    },
+    "issued_at": "2026-12-26T09:15:40.250000Z",
+    "signer_key_id": "blocklog:execution:3ef68bb6f97b3f43",
+    "signature": "0d5c66525fa343d0bca954958173bfd86580d642ddd79360053cb7ed02afd5d74ddf7c0d45a59da6dc1cfca783d2dd790d4dfc38489e449c15ac63af53d99c04"
+   },
+   "expected": {
+    "signature_status": "wrong_record_type",
+    "signature_valid": false
+   }
+  },
+  {
+   "id": "receipt-document",
+   "description": "An authoritative-receipt-shaped document.",
+   "document": {
+    "version": "1.0",
+    "execution_id": "exec_6e2b9c1d4f8a4b3c9d0e7f1a2b3c4d5e",
+    "policy": {},
+    "execution": {},
+    "commitments": {},
+    "signature": "8b558709e8f5e869bdf5d25f3afc4f70172a4105b6f1d1c7e8592591c0b434059ed9ec8c463a07738fdffc243368a7f38ca97ddc373bfe0df55cdb82f5aeb002"
+   },
+   "expected": {
+    "signature_status": "wrong_record_type",
+    "signature_valid": false
+   }
+  },
+  {
+   "id": "signed-authoritative-claim",
+   "description": "Validly signed but claims to be authoritative.",
+   "document": {
+    "record_type": "blocklog-self-reported-record/1.0",
+    "record_id": "srr_0f3c2a9e5b7d4c1e8a6b2d9f0e1c3a5b",
+    "kind": "OUTCOME",
+    "meaning": "Proves what Blocklog authorized and what the customer reported. Does not prove the action happened.",
+    "authoritative": true,
+    "outcome_independently_verified": false,
+    "workspace_id": "acme-payments",
+    "execution_id": "exec_6e2b9c1d4f8a4b3c9d0e7f1a2b3c4d5e",
+    "action": {
+     "action_type": "financial.payment.transfer",
+     "processor": "acme.bank.v1",
+     "amount_minor": "125000",
+     "currency": "EUR",
+     "destination": "acct_beneficiary_42"
+    },
+    "authorization": {
+     "policy_id": "4c9a1f6e-2b3d-4e5f-8a7b-9c0d1e2f3a4b",
+     "policy_version": "3",
+     "policy_digest": "08218ea41c5b6969412b2c8b51a320165e20778091acbda76ea039413fd664c7",
+     "decision": "APPROVED",
+     "approval": null,
+     "token_id": "7d1e2f3a-4b5c-4d6e-9f0a-1b2c3d4e5f6a",
+     "token_consumed_at": "2026-12-26T09:15:02.123456Z"
+    },
+    "report": {
+     "outcome": "SUCCEEDED",
+     "outcome_source": "SELF_REPORTED",
+     "reason": null,
+     "reporter": {
+      "key_id": "key_live_reporter",
+      "registry_agent_id": null
+     },
+     "reported_at": "2026-12-26T09:15:40.000001Z",
+     "external_reference": "bank_tx_000912",
+     "evidence_hash": "d19c65cec27145220be27cd87adb9b6a71f21810f4fd68c3e1991da388ed3ba1",
+     "late": false,
+     "report_deadline": "2026-12-26T10:15:02.123456Z",
+     "related_record_id": null
+    },
+    "issued_at": "2026-12-26T09:15:40.250000Z",
+    "signer_key_id": "blocklog:execution:3ef68bb6f97b3f43",
+    "signature": "bcfed96e649c1c468f88ccb05fa51cb4f77ac33f3e1ca8f03d1933fb755cf6e76784b6ae2989d76bc3a64a256cac5718629f27c9ff840fed4083ce33a2b3de07"
+   },
+   "expected": {
+    "signature_status": "malformed",
+    "signature_valid": false
+   }
+  },
+  {
+   "id": "signed-changed-meaning",
+   "description": "Validly signed but changes what the record proves.",
+   "document": {
+    "record_type": "blocklog-self-reported-record/1.0",
+    "record_id": "srr_0f3c2a9e5b7d4c1e8a6b2d9f0e1c3a5b",
+    "kind": "OUTCOME",
+    "meaning": "Proves the action happened.",
+    "authoritative": false,
+    "outcome_independently_verified": false,
+    "workspace_id": "acme-payments",
+    "execution_id": "exec_6e2b9c1d4f8a4b3c9d0e7f1a2b3c4d5e",
+    "action": {
+     "action_type": "financial.payment.transfer",
+     "processor": "acme.bank.v1",
+     "amount_minor": "125000",
+     "currency": "EUR",
+     "destination": "acct_beneficiary_42"
+    },
+    "authorization": {
+     "policy_id": "4c9a1f6e-2b3d-4e5f-8a7b-9c0d1e2f3a4b",
+     "policy_version": "3",
+     "policy_digest": "08218ea41c5b6969412b2c8b51a320165e20778091acbda76ea039413fd664c7",
+     "decision": "APPROVED",
+     "approval": null,
+     "token_id": "7d1e2f3a-4b5c-4d6e-9f0a-1b2c3d4e5f6a",
+     "token_consumed_at": "2026-12-26T09:15:02.123456Z"
+    },
+    "report": {
+     "outcome": "SUCCEEDED",
+     "outcome_source": "SELF_REPORTED",
+     "reason": null,
+     "reporter": {
+      "key_id": "key_live_reporter",
+      "registry_agent_id": null
+     },
+     "reported_at": "2026-12-26T09:15:40.000001Z",
+     "external_reference": "bank_tx_000912",
+     "evidence_hash": "d19c65cec27145220be27cd87adb9b6a71f21810f4fd68c3e1991da388ed3ba1",
+     "late": false,
+     "report_deadline": "2026-12-26T10:15:02.123456Z",
+     "related_record_id": null
+    },
+    "issued_at": "2026-12-26T09:15:40.250000Z",
+    "signer_key_id": "blocklog:execution:3ef68bb6f97b3f43",
+    "signature": "69abb2e231dc6c132c7e5d7a920252d141d668b1af97a1352b071d437c6991d68fa4b026d9db509a1083f93fc53666018def946b11182018289ab072ade27c0d"
+   },
+   "expected": {
+    "signature_status": "malformed",
+    "signature_valid": false
+   }
+  },
+  {
+   "id": "numeric-amount",
+   "description": "Amount as a JSON number instead of a decimal string.",
+   "document": {
+    "record_type": "blocklog-self-reported-record/1.0",
+    "record_id": "srr_0f3c2a9e5b7d4c1e8a6b2d9f0e1c3a5b",
+    "kind": "OUTCOME",
+    "meaning": "Proves what Blocklog authorized and what the customer reported. Does not prove the action happened.",
+    "authoritative": false,
+    "outcome_independently_verified": false,
+    "workspace_id": "acme-payments",
+    "execution_id": "exec_6e2b9c1d4f8a4b3c9d0e7f1a2b3c4d5e",
+    "action": {
+     "action_type": "financial.payment.transfer",
+     "processor": "acme.bank.v1",
+     "amount_minor": 125000,
+     "currency": "EUR",
+     "destination": "acct_beneficiary_42"
+    },
+    "authorization": {
+     "policy_id": "4c9a1f6e-2b3d-4e5f-8a7b-9c0d1e2f3a4b",
+     "policy_version": "3",
+     "policy_digest": "08218ea41c5b6969412b2c8b51a320165e20778091acbda76ea039413fd664c7",
+     "decision": "APPROVED",
+     "approval": null,
+     "token_id": "7d1e2f3a-4b5c-4d6e-9f0a-1b2c3d4e5f6a",
+     "token_consumed_at": "2026-12-26T09:15:02.123456Z"
+    },
+    "report": {
+     "outcome": "SUCCEEDED",
+     "outcome_source": "SELF_REPORTED",
+     "reason": null,
+     "reporter": {
+      "key_id": "key_live_reporter",
+      "registry_agent_id": null
+     },
+     "reported_at": "2026-12-26T09:15:40.000001Z",
+     "external_reference": "bank_tx_000912",
+     "evidence_hash": "d19c65cec27145220be27cd87adb9b6a71f21810f4fd68c3e1991da388ed3ba1",
+     "late": false,
+     "report_deadline": "2026-12-26T10:15:02.123456Z",
+     "related_record_id": null
+    },
+    "issued_at": "2026-12-26T09:15:40.250000Z",
+    "signer_key_id": "blocklog:execution:3ef68bb6f97b3f43",
+    "signature": "63e1ee6c61c60de571e8048f1707a6081c2d0d83fc62b92a3b121ac4e4056af89136ca95a07c6a4199651c1a1ddef77ce8c63fbb994749b7cd5c15eca16c1805"
+   },
+   "expected": {
+    "signature_status": "malformed",
+    "signature_valid": false
+   }
+  },
+  {
+   "id": "extra-field",
+   "description": "Validly signed with a field the format does not define.",
+   "document": {
+    "record_type": "blocklog-self-reported-record/1.0",
+    "record_id": "srr_0f3c2a9e5b7d4c1e8a6b2d9f0e1c3a5b",
+    "kind": "OUTCOME",
+    "meaning": "Proves what Blocklog authorized and what the customer reported. Does not prove the action happened.",
+    "authoritative": false,
+    "outcome_independently_verified": false,
+    "workspace_id": "acme-payments",
+    "execution_id": "exec_6e2b9c1d4f8a4b3c9d0e7f1a2b3c4d5e",
+    "action": {
+     "action_type": "financial.payment.transfer",
+     "processor": "acme.bank.v1",
+     "amount_minor": "125000",
+     "currency": "EUR",
+     "destination": "acct_beneficiary_42"
+    },
+    "authorization": {
+     "policy_id": "4c9a1f6e-2b3d-4e5f-8a7b-9c0d1e2f3a4b",
+     "policy_version": "3",
+     "policy_digest": "08218ea41c5b6969412b2c8b51a320165e20778091acbda76ea039413fd664c7",
+     "decision": "APPROVED",
+     "approval": null,
+     "token_id": "7d1e2f3a-4b5c-4d6e-9f0a-1b2c3d4e5f6a",
+     "token_consumed_at": "2026-12-26T09:15:02.123456Z"
+    },
+    "report": {
+     "outcome": "SUCCEEDED",
+     "outcome_source": "SELF_REPORTED",
+     "reason": null,
+     "reporter": {
+      "key_id": "key_live_reporter",
+      "registry_agent_id": null
+     },
+     "reported_at": "2026-12-26T09:15:40.000001Z",
+     "external_reference": "bank_tx_000912",
+     "evidence_hash": "d19c65cec27145220be27cd87adb9b6a71f21810f4fd68c3e1991da388ed3ba1",
+     "late": false,
+     "report_deadline": "2026-12-26T10:15:02.123456Z",
+     "related_record_id": null
+    },
+    "issued_at": "2026-12-26T09:15:40.250000Z",
+    "signer_key_id": "blocklog:execution:3ef68bb6f97b3f43",
+    "verified_by_provider": true,
+    "signature": "9790b90634e89301581767e3463396cd5cc153ec4287f188cc266bc3af349715acf7ace095353321a30028257b3c504a873dde9fcc11cac29e63930a424ffa02"
+   },
+   "expected": {
+    "signature_status": "malformed",
+    "signature_valid": false
+   }
+  }
+ ]
+}

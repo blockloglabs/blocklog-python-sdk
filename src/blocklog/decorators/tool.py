@@ -3,8 +3,10 @@ blocklog.decorators.tool
 ~~~~~~~~~~~~~~~~~~~~~~~~
 The ``@tool`` decorator — wraps a function so every call is recorded as a
 ``TOOL_CALL`` event, capturing inputs, outputs, duration, and errors.
-Consequential local callbacks fail closed. Submit protected actions directly
-with client.execute_consequential_action and a trusted worker adapter.
+Consequential local callbacks fail closed, because a decorated call has no
+stable idempotency key to stop a rerun from acting twice. To run a protected
+action yourself, use client.execute_customer_action with a policy in
+customer_executed mode and a stable idempotency key.
 
 The decorator inherits the parent ``@agent`` trace context automatically.
 

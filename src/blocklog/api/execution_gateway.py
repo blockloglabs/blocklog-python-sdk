@@ -16,6 +16,11 @@ Backend endpoints
 - POST /api/v1/execution/verify
 - POST /api/v1/execution/consume
 - POST /api/v1/execution/executions/{execution_id}/outcome
+- POST /api/v1/execution/executions/{execution_id}/self-reported-records
+- GET  /api/v1/execution/executions/{execution_id}/self-reported-records
+- GET  /api/v1/execution/self-reported-records/{record_id}
+- GET  /api/v1/execution/self-reported-records/{record_id}/export
+- POST /api/v1/execution/self-reported-records/verify
 - GET  /api/v1/execution/policies
 - POST /api/v1/execution/policies
 - GET  /api/v1/execution/receipts/{receipt_id}
@@ -83,6 +88,7 @@ def _verify_payload(
     transaction_reference: str | None = None,
     execution_reference: str | None = None,
     enforce: bool = True,
+    execution_mode: str | None = None,
 ) -> dict[str, Any]:
     payload = {
         "token": token,
@@ -96,6 +102,7 @@ def _verify_payload(
         "transaction_reference": transaction_reference,
         "execution_reference": execution_reference,
         "enforce": enforce,
+        "execution_mode": execution_mode,
     }
 
     payload = {k: v for k, v in payload.items() if v is not None}
@@ -109,6 +116,7 @@ def _consume_payload(
     action_type: str,
     execution_reference: str | None = None,
     transaction_reference: str | None = None,
+    execution_mode: str | None = None,
 ) -> dict[str, Any]:
     payload = {
         "token": token,
@@ -116,12 +124,47 @@ def _consume_payload(
         "action_type": action_type,
         "execution_reference": execution_reference,
         "transaction_reference": transaction_reference,
+        "execution_mode": execution_mode,
     }
 
     # Remove None values
     payload = {k: v for k, v in payload.items() if v is not None}
 
     return payload
+
+
+def _outcome_payload(
+    status: str,
+    output: Any = None,
+    error: Any = None,
+    output_hash: str | None = None,
+    outcome_source: str | None = None,
+    evidence_refs: list[str] | None = None,
+    issue_receipt: bool | None = None,
+    external_reference: str | None = None,
+    evidence_hash: str | None = None,
+) -> dict[str, Any]:
+    payload = {
+        "status": status,
+        "output": output,
+        "error": error,
+        "output_hash": output_hash,
+        "outcome_source": outcome_source,
+        "evidence_refs": evidence_refs,
+        "issue_receipt": issue_receipt,
+        "external_reference": external_reference,
+        "evidence_hash": evidence_hash,
+    }
+    return {k: v for k, v in payload.items() if v is not None}
+
+
+CUSTOMER_OUTCOMES = ("SUCCEEDED", "FAILED", "CANCELLED", "OUTCOME_UNKNOWN")
+
+
+def _customer_outcome_payload(status: str, **fields: Any) -> dict[str, Any]:
+    if status not in CUSTOMER_OUTCOMES:
+        raise ValueError(f"status must be one of {', '.join(CUSTOMER_OUTCOMES)}")
+    return _outcome_payload(status, outcome_source="SELF_REPORTED", **fields)
 
 
 class ExecutionGatewayClient:
@@ -284,6 +327,7 @@ class ExecutionGatewayClient:
         transaction_reference: str | None = None,
         execution_reference: str | None = None,
         enforce: bool = True,
+        execution_mode: str | None = None,
     ) -> dict[str, Any]:
         """
         Verify an execution token and return authorization status.
@@ -295,6 +339,9 @@ class ExecutionGatewayClient:
         enforce:
             Whether to enforce policy (default: True).
             When False, shadow mode policies are not enforced.
+        execution_mode:
+            Optional. ``"adapter"`` or ``"customer_executed"``: the request is
+            refused (409) if the token was issued for the other mode.
 
         Returns
         -------
@@ -317,7 +364,7 @@ class ExecutionGatewayClient:
             token=token, processor=processor, action_type=action_type,
             amount_minor=amount_minor, currency=currency, idempotency_key=idempotency_key,
             subject_reference=subject_reference, destination=destination, transaction_reference=transaction_reference,
-            execution_reference=execution_reference, enforce=enforce,
+            execution_reference=execution_reference, enforce=enforce, execution_mode=execution_mode,
         )
         return self._client._post("/execution/verify", json=payload)
 
@@ -330,12 +377,17 @@ class ExecutionGatewayClient:
         action_type: str,
         execution_reference: str | None = None,
         transaction_reference: str | None = None,
+        execution_mode: str | None = None,
     ) -> dict[str, Any]:
         """
         Consume an execution token - enforces one-time usage.
 
-        First consumption queues backend dispatch. A replay can return
-        newly_consumed=False. Reconcile the original execution.
+        In ``adapter`` mode the first consumption queues backend dispatch to a
+        registered adapter. In ``customer_executed`` mode it only spends the
+        permission: nothing runs until you run the action, and you then report
+        the outcome with :meth:`report_customer_outcome` before
+        ``report_deadline``. A replay returns ``newly_consumed=False``: do not
+        act again, reconcile the original execution instead.
 
         Parameters
         ----------
@@ -349,6 +401,8 @@ class ExecutionGatewayClient:
             Optional execution reference for tracking.
         transaction_reference:
             Optional transaction reference.
+        execution_mode:
+            Optional. Refused (409) if the token was issued for the other mode.
 
         Returns
         -------
@@ -356,6 +410,9 @@ class ExecutionGatewayClient:
             Contains:
             - ``consumed_at``: Timestamp of consumption
             - ``token_consumed``: True
+            - ``newly_consumed``: True only for the call that spent the token
+            - ``execution_mode``: ``"adapter"`` or ``"customer_executed"``
+            - ``report_deadline``: customer_executed only
             - ``execution_reference``: Provided reference
             - ``token_id``: Internal token UUID
             - ``status``: "CONSUMED"
@@ -364,24 +421,28 @@ class ExecutionGatewayClient:
         ------
         httpx.HTTPStatusError
             - 404: Token not found
-            - 409: Token does not match, is not verified, or no adapter can carry
-              out the action (detail starts with ``ADAPTER_NOT_REGISTERED`` or
-              ``ADAPTER_NOT_AUTHORITATIVE``; the token is then left unconsumed)
+            - 409: Token does not match, is not verified, was issued for the
+              other execution mode, or (adapter mode) no adapter is registered
+              for the action (detail starts with ``ADAPTER_NOT_REGISTERED`` or
+              ``ADAPTER_NOT_AUTHORITATIVE``; the token is then left unconsumed).
+              No adapter ships with Blocklog today: use ``customer_executed``
+              mode and :meth:`report_customer_outcome` to run actions yourself.
             - 401: Token expired
 
         Examples
         --------
         >>> result = client.execution_gateway.authorize(...)
-        >>> # ... use token in external system ...
-        >>> # After successful external processing:
         >>> consumption = client.execution_gateway.consume(
-        ...     token=result["token"],
-        ...     execution_reference="ext_tx_123"
+        ...     token=result["token"], processor="payment", action_type="transfer",
+        ...     execution_mode="customer_executed",
         ... )
+        >>> if consumption["newly_consumed"]:
+        ...     ...  # run the action yourself, then report_customer_outcome()
         """
         payload = _consume_payload(
             token=token, processor=processor, action_type=action_type,
             execution_reference=execution_reference, transaction_reference=transaction_reference,
+            execution_mode=execution_mode,
         )
         return self._client._post("/execution/consume", json=payload)
 
@@ -396,25 +457,83 @@ class ExecutionGatewayClient:
         outcome_source: str = "TENANT_REPORTED",
         evidence_refs: list[str] | None = None,
         issue_receipt: bool = True,
+        external_reference: str | None = None,
+        evidence_hash: str | None = None,
     ) -> dict[str, Any]:
         """Record a tenant assertion for an eligible legacy execution.
 
-        Gateway-managed dispatches accept outcomes from their worker.
+        Gateway-managed dispatches accept outcomes from their worker. For a
+        ``customer_executed`` execution use :meth:`report_customer_outcome`.
         """
-        payload = {
-            "status": status,
-            "output": output,
-            "error": error,
-            "output_hash": output_hash,
-            "outcome_source": outcome_source,
-            "evidence_refs": evidence_refs or [],
-            "issue_receipt": issue_receipt,
-        }
-        payload = {k: v for k, v in payload.items() if v is not None}
-
+        payload = _outcome_payload(
+            status, output=output, error=error, output_hash=output_hash, outcome_source=outcome_source,
+            evidence_refs=evidence_refs or [], issue_receipt=issue_receipt,
+            external_reference=external_reference, evidence_hash=evidence_hash,
+        )
         return self._client._post(
             f"/execution/executions/{execution_id}/outcome", json=payload
         )
+
+    # ── Customer-executed actions ────────────────────────────────────────────
+
+    def report_customer_outcome(
+        self,
+        execution_id: str,
+        status: str,
+        *,
+        external_reference: str | None = None,
+        evidence_hash: str | None = None,
+        output: dict[str, Any] | list[Any] | None = None,
+        output_hash: str | None = None,
+        error: dict[str, Any] | list[Any] | str | None = None,
+    ) -> dict[str, Any]:
+        """Report what happened to an action you ran in ``customer_executed`` mode.
+
+        ``status`` is ``SUCCEEDED``, ``FAILED``, ``CANCELLED`` or
+        ``OUTCOME_UNKNOWN``. Report ``FAILED`` or ``CANCELLED`` only when the
+        action definitely did not happen; if you are not sure, report
+        ``OUTCOME_UNKNOWN``. Repeating an identical report is safe; a different
+        report for the same execution is refused with 409.
+
+        The response carries ``self_reported_record_id``: a signed record that
+        proves what Blocklog authorized and what you reported. It does not
+        prove the action happened.
+        """
+        payload = _customer_outcome_payload(
+            status, external_reference=external_reference, evidence_hash=evidence_hash,
+            output=output, output_hash=output_hash, error=error,
+        )
+        return self._client._post(f"/execution/executions/{execution_id}/outcome", json=payload)
+
+    def issue_self_reported_record(self, execution_id: str, kind: str = "OUTCOME") -> dict[str, Any]:
+        """Issue (or fetch, if already issued) the signed self-reported record.
+
+        ``kind`` is ``OUTCOME`` or ``LATE_OUTCOME``. Idempotent.
+        """
+        return self._client._post(
+            f"/execution/executions/{execution_id}/self-reported-records", json={"kind": kind}
+        )
+
+    def list_self_reported_records(self, execution_id: str) -> list[dict[str, Any]]:
+        """List the self-reported records issued for an execution."""
+        return self._client._get(f"/execution/executions/{execution_id}/self-reported-records")
+
+    def get_self_reported_record(self, record_id: str) -> dict[str, Any]:
+        """Fetch a self-reported record. The signed document is under ``record``."""
+        return self._client._get(f"/execution/self-reported-records/{record_id}")
+
+    def export_self_reported_record(self, record_id: str) -> dict[str, Any]:
+        """Fetch the signed record document alone, ready to store or hand to an auditor."""
+        return self._client._get(f"/execution/self-reported-records/{record_id}/export")
+
+    def verify_self_reported_record_online(self, record: dict[str, Any]) -> dict[str, Any]:
+        """Ask Blocklog to check a record's signature against its key registry.
+
+        For an independent check use :func:`blocklog.verify_self_reported_record`
+        offline with the published JWKS. Either way the result says
+        ``authoritative: false`` and ``outcome_independently_verified: false``.
+        """
+        return self._client._post("/execution/self-reported-records/verify", json={"record": record})
 
     # ── Risk Assessment (PHASE 2) ────────────────────────────────────────────
 
@@ -712,13 +831,14 @@ class AsyncExecutionGatewayClient:
         transaction_reference: str | None = None,
         execution_reference: str | None = None,
         enforce: bool = True,
+        execution_mode: str | None = None,
     ) -> dict[str, Any]:
         """Verify an execution token and return authorization status."""
         payload = _verify_payload(
             token=token, processor=processor, action_type=action_type,
             amount_minor=amount_minor, currency=currency, idempotency_key=idempotency_key,
             subject_reference=subject_reference, destination=destination, transaction_reference=transaction_reference,
-            execution_reference=execution_reference, enforce=enforce,
+            execution_reference=execution_reference, enforce=enforce, execution_mode=execution_mode,
         )
         return await self._client._post("/execution/verify", json=payload)
 
@@ -729,11 +849,13 @@ class AsyncExecutionGatewayClient:
         action_type: str,
         execution_reference: str | None = None,
         transaction_reference: str | None = None,
+        execution_mode: str | None = None,
     ) -> dict[str, Any]:
         """Consume an execution token - enforces one-time usage."""
         payload = _consume_payload(
             token=token, processor=processor, action_type=action_type,
             execution_reference=execution_reference, transaction_reference=transaction_reference,
+            execution_mode=execution_mode,
         )
         return await self._client._post("/execution/consume", json=payload)
 
@@ -748,22 +870,58 @@ class AsyncExecutionGatewayClient:
         outcome_source: str = "TENANT_REPORTED",
         evidence_refs: list[str] | None = None,
         issue_receipt: bool = True,
+        external_reference: str | None = None,
+        evidence_hash: str | None = None,
     ) -> dict[str, Any]:
         """Record a tenant assertion for an eligible legacy execution."""
-        payload = {
-            "status": status,
-            "output": output,
-            "error": error,
-            "output_hash": output_hash,
-            "outcome_source": outcome_source,
-            "evidence_refs": evidence_refs or [],
-            "issue_receipt": issue_receipt,
-        }
-        payload = {k: v for k, v in payload.items() if v is not None}
-
+        payload = _outcome_payload(
+            status, output=output, error=error, output_hash=output_hash, outcome_source=outcome_source,
+            evidence_refs=evidence_refs or [], issue_receipt=issue_receipt,
+            external_reference=external_reference, evidence_hash=evidence_hash,
+        )
         return await self._client._post(
             f"/execution/executions/{execution_id}/outcome", json=payload
         )
+
+    async def report_customer_outcome(
+        self,
+        execution_id: str,
+        status: str,
+        *,
+        external_reference: str | None = None,
+        evidence_hash: str | None = None,
+        output: dict[str, Any] | list[Any] | None = None,
+        output_hash: str | None = None,
+        error: dict[str, Any] | list[Any] | str | None = None,
+    ) -> dict[str, Any]:
+        """Report what happened to an action you ran in ``customer_executed`` mode."""
+        payload = _customer_outcome_payload(
+            status, external_reference=external_reference, evidence_hash=evidence_hash,
+            output=output, output_hash=output_hash, error=error,
+        )
+        return await self._client._post(f"/execution/executions/{execution_id}/outcome", json=payload)
+
+    async def issue_self_reported_record(self, execution_id: str, kind: str = "OUTCOME") -> dict[str, Any]:
+        """Issue (or fetch, if already issued) the signed self-reported record."""
+        return await self._client._post(
+            f"/execution/executions/{execution_id}/self-reported-records", json={"kind": kind}
+        )
+
+    async def list_self_reported_records(self, execution_id: str) -> list[dict[str, Any]]:
+        """List the self-reported records issued for an execution."""
+        return await self._client._get(f"/execution/executions/{execution_id}/self-reported-records")
+
+    async def get_self_reported_record(self, record_id: str) -> dict[str, Any]:
+        """Fetch a self-reported record."""
+        return await self._client._get(f"/execution/self-reported-records/{record_id}")
+
+    async def export_self_reported_record(self, record_id: str) -> dict[str, Any]:
+        """Fetch the signed record document alone."""
+        return await self._client._get(f"/execution/self-reported-records/{record_id}/export")
+
+    async def verify_self_reported_record_online(self, record: dict[str, Any]) -> dict[str, Any]:
+        """Ask Blocklog to check a record's signature against its key registry."""
+        return await self._client._post("/execution/self-reported-records/verify", json={"record": record})
 
     async def calculate_risk(
         self,

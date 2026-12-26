@@ -3,14 +3,8 @@ blocklog — Trust Infrastructure for AI Agents
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 Verifiable Execution Evidence for Consequential AI Agent Actions.
 
-Capture consequential execution events, generate cryptographically signed
-tamper-evident execution receipts, and enable external parties to independently
-verify evidence offline.
-
-Three core pillars:
-1. CAPTURE — Record consequential agent actions and evidence.
-2. PROVE   — Generate signed, tamper-evident execution receipts.
-3. VERIFY  — Independently validate execution evidence.
+Capture consequential agent actions, gate them with policy and human approval,
+and keep signed, tamper-evident evidence that others can verify offline.
 
 Quick start::
 
@@ -18,17 +12,20 @@ Quick start::
 
     client = blocklog.init(api_key="blk_...")
 
-    # Execute and evidence a consequential action
-    outcome = client.execute_consequential_action(
-        processor="financial.simulated.v1",
-        action_type="financial.payment.refund",
+    # A policy in customer_executed mode: Blocklog authorizes, you run the
+    # action (at most once), and the reported outcome is signed as a
+    # self-reported record. It proves what Blocklog authorized and what you
+    # reported; it does not prove the action happened.
+    result = client.execute_customer_action(
+        processor="payments",
+        action_type="refund",
         amount_minor=2500,
         currency="USD",
         destination="acct_customer_123",
-        subject_reference="agent:refund-assistant",
-        context={"order_id": "ord_987", "reason": "damaged_goods"},
+        idempotency_key="refund-ord_987",
+        run=lambda ctx: provider.refund("ord_987", idempotency_key=ctx.idempotency_key),
     )
-    print(outcome["status"], outcome.get("execution_id"))
+    print(result.state, result.outcome, result.self_reported_record_id)
 """
 
 from __future__ import annotations
@@ -78,6 +75,12 @@ if TYPE_CHECKING:
         RegisteredAgent,
     )
     from blocklog.api.receipt_verifier import ReceiptVerifier, verify_receipt_standalone
+    from blocklog.customer_actions import (
+        ActionNotPerformed,
+        CustomerActionOutcome,
+        CustomerActionResult,
+    )
+    from blocklog.self_reported import verify_self_reported_record
     from blocklog.signing.event_attestation import EventAttestationConfig
 
 
@@ -99,6 +102,13 @@ def execute_consequential_action(**kwargs):
     return get_client().execute_consequential_action(**kwargs)
 
 
+def execute_customer_action(**kwargs):
+    """Run a customer-executed action at most once through the global client and report its outcome."""
+    from blocklog._global import get_client
+
+    return get_client().execute_customer_action(**kwargs)
+
+
 __all__ = [
     # Tier 1 - Core & Execution Evidence
     "init",
@@ -111,6 +121,12 @@ __all__ = [
     "verify_receipt",
     "ReceiptVerifier",
     "verify_receipt_standalone",
+    # Customer-executed actions and self-reported records
+    "execute_customer_action",
+    "ActionNotPerformed",
+    "CustomerActionOutcome",
+    "CustomerActionResult",
+    "verify_self_reported_record",
     "AgentEvent",
     "ConsequentialActionRequest",
     "ConsequentialActionOutcome",
@@ -147,6 +163,14 @@ def __getattr__(name: str):
         from blocklog.api import receipt_verifier
 
         return getattr(receipt_verifier, name)
+    if name in {"ActionNotPerformed", "CustomerActionOutcome", "CustomerActionResult"}:
+        from blocklog import customer_actions
+
+        return getattr(customer_actions, name)
+    if name == "verify_self_reported_record":
+        from blocklog.self_reported import verify_self_reported_record
+
+        return verify_self_reported_record
     if name in {"AgentRegistration", "AgentSigningIdentity", "RegisteredAgent"}:
         from blocklog.api import agents
 

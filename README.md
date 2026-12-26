@@ -55,25 +55,55 @@ poetry add blocklog
 
 ---
 
-## Submit a protected action
+## Run a protected action yourself
 
-Set `BLOCKLOG_BASE_URL` ending in `/api/v1` and an agent-bound `BLOCKLOG_API_KEY`. Use a Control-enabled workspace with a matching policy and a trusted adapter for the named processor. Replace these example identifiers with the configured action.
+Set `BLOCKLOG_BASE_URL` ending in `/api/v1` and an agent-bound `BLOCKLOG_API_KEY`. In a Control-enabled workspace, create a policy for the action in **customer-executed** mode: Blocklog authorizes the action (and asks for human approval when the policy says so), you run it, and you report what happened.
 
 ```python
-from blocklog import BlocklogClient
+from blocklog import ActionNotPerformed, BlocklogClient, CustomerActionOutcome
 
 client = BlocklogClient.from_env()
-result = client.execute_consequential_action(
-    processor="internal-support", action_type="access.request",
-    subject_reference="ticket-42", destination="reporting",
-    idempotency_key="ticket-42-access-v1",
+
+def refund(ctx):
+    # Pass ctx.idempotency_key to your provider too, so it never acts twice.
+    charge = provider.refund("ch_42", amount=1250, idempotency_key=ctx.idempotency_key)
+    if charge.status == "declined":
+        raise ActionNotPerformed("declined before any refund")   # reported as FAILED
+    return CustomerActionOutcome(result=charge, external_reference=charge.id)
+
+result = client.execute_customer_action(
+    processor="payments", action_type="refund", amount_minor=1250, currency="USD",
+    destination="ch_42", idempotency_key="refund-order-42",   # stable for this one action
+    run=refund, wait_for_approval=300,
 )
-print(result["status"], result.get("execution_id"))
-if result["status"] == "SUBMITTED":
-    print(client.executions.get(result["execution_id"]).status)
+print(result.state, result.outcome, result.self_reported_record_id)
 ```
 
-Consumption queues a worker action. Local callbacks and consequential tool decorators fail closed to prevent duplicate effects. Migrate the provider call to a trusted adapter. Check the execution before retrying. Use a permitted operator credential to issue and export an eligible terminal receipt. Verify it separately with independently pinned keys and the standalone verifier.
+What the helper guarantees:
+
+- `run` is called at most once, and only by the call that consumed the permission. A rerun with the same `idempotency_key`, even after a crash, returns `ALREADY_CONSUMED` and does not call it.
+- A normal return is reported as `SUCCEEDED`. Raise `ActionNotPerformed` only when the action definitely did not happen (`FAILED`, or `CANCELLED` with `cancelled=True`). Any other exception, or a `timeout`, is reported as `OUTCOME_UNKNOWN`.
+- If reporting fails, only the report is retried. When retries run out, the result has state `REPORT_PENDING`, your callback's result, and `pending_report` to send later with `client.execution_gateway.report_customer_outcome`.
+- An unreported action is recorded as `OUTCOME_UNKNOWN` (not reported) at the policy's report deadline. A later report is kept and marked late.
+
+### The signed self-reported record
+
+Each report produces a record signed by Blocklog. It proves what Blocklog authorized and what the customer reported. It does not prove the action happened. It is not an authoritative receipt, and the receipt verifier refuses it.
+
+```python
+document = client.execution_gateway.export_self_reported_record(result.self_reported_record_id)
+
+from blocklog import verify_self_reported_record
+check = verify_self_reported_record(document, trust_roots)   # {kid: public key}, e.g. from the published JWKS
+print(check["signature_status"], check["authoritative"], check["outcome_independently_verified"])
+# valid False False
+```
+
+Build `trust_roots` from `https://api.blocklogsecurity.com/.well-known/blocklog-keys.json` with `blocklog.self_reported.trust_roots_from_jwks`, or verify with the standalone verifier: `blocklog-verify --self-reported record.json --jwks keys.json`.
+
+### Adapter mode
+
+Policies in the default `adapter` mode hand the action to a server-side adapter that Blocklog runs. `client.execute_consequential_action` submits those; it never runs a local callback, and it refuses a customer-executed policy without spending the permission. No provider adapter ships with Blocklog today, so use customer-executed mode for actions you run.
 
 For advanced tracing, Blocklog provides decorators (`@blocklog.agent`, `@blocklog.tool`) to automatically capture inputs and outputs within a shared execution context.
 

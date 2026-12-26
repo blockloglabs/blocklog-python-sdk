@@ -74,8 +74,10 @@ def _submission_params(
         from blocklog.exceptions import AuthorizationError
 
         raise AuthorizationError(
-            "Local callbacks are disabled. Configure a trusted worker adapter "
-            "and submit without action_fn."
+            "Local callbacks are disabled: execute_consequential_action does not run them. To run the action "
+            "yourself, set the policy to customer_executed mode and use "
+            "client.execute_customer_action(run=..., idempotency_key=...), which runs "
+            "it at most once and reports the outcome."
         )
     return {
         "processor": processor, "action_type": action_type, "amount_minor": amount_minor,
@@ -114,6 +116,17 @@ def _authorization_failure(authorization: dict[str, Any]) -> dict[str, Any] | No
         "status": "DENIED" if decision == "DENIED" else "WAITING_FOR_APPROVAL",
         "decision": decision, "authorization": authorization,
         "reasons": outcome.get("reasons", []),
+    }
+
+
+def _customer_mode_refusal(authorization: dict[str, Any]) -> dict[str, Any] | None:
+    """Do not spend a customer_executed permission on a path that runs nothing."""
+    if authorization.get("execution_mode") != "customer_executed":
+        return None
+    return {
+        "executed": False, "status": "CUSTOMER_EXECUTED_MODE", "authorization": authorization,
+        "execution_id": authorization.get("execution_id"),
+        "reasons": ["This policy is in customer_executed mode: run the action with execute_customer_action."],
     }
 
 
@@ -682,18 +695,35 @@ class BlocklogClient(_BaseBlocklogClient):
             subject_reference, idempotency_key,
         )
         authorization = self.execution_gateway.authorize(**params, context=context or {}, approval=approval)
-        failure = _authorization_failure(authorization)
+        failure = _authorization_failure(authorization) or _customer_mode_refusal(authorization)
         if failure is not None:
             return failure
 
         token = authorization["token"]
-        verification = self.execution_gateway.verify(token=token, **params)
+        verification = self.execution_gateway.verify(token=token, **params, execution_mode="adapter")
         execution_id = _verified_execution_id(authorization, verification)
         if execution_id is None:
             return {"executed": False, "status": "VERIFICATION_FAILED", "verification": verification}
 
-        consumption = self.execution_gateway.consume(token=token, processor=processor, action_type=action_type)
+        consumption = self.execution_gateway.consume(
+            token=token, processor=processor, action_type=action_type, execution_mode="adapter",
+        )
         return _submission_result(execution_id, consumption)
+
+    def execute_customer_action(self, *, processor: str, action_type: str, run: Any, idempotency_key: str,
+                                **options: Any) -> Any:
+        """Authorize, consume, run ``run`` at most once, then report the outcome.
+
+        For policies in ``customer_executed`` mode. See
+        :func:`blocklog.customer_actions.execute_customer_action` for the options
+        and the outcome rules.
+        """
+        from blocklog.customer_actions import execute_customer_action
+
+        return execute_customer_action(
+            self.execution_gateway, processor=processor, action_type=action_type, run=run,
+            idempotency_key=idempotency_key, **options,
+        )
 
     def issue_receipt(self, execution_id: str) -> dict[str, Any]:
         """Issue or retrieve the authoritative signed receipt for a completed execution."""

@@ -284,3 +284,59 @@ The async client also exposes executions, execution gateway, approvals,
 decisions, traces, compliance, incidents, replay and verification. Await
 network methods and methods on async incident or replay handles. Local receipt
 verification is available without awaiting.
+
+## Customer-executed actions and self-reported records
+
+For a policy in `customer_executed` mode you run the action and report the
+outcome. Blocklog signs a self-reported record of it.
+
+### `client.execute_customer_action(*, processor, action_type, run, idempotency_key, ...)`
+
+Options: `amount_minor`, `currency`, `destination`, `subject_reference`,
+`context`, `approval`, `wait_for_approval` (seconds to poll a pending approval;
+0 returns at once), `poll_interval`, `timeout` (for `run`), `report_retries`,
+`report_backoff`. `run(ctx)` receives a `CustomerActionContext` with
+`execution_id`, `idempotency_key`, `token_id`, `consumed_at` and
+`report_deadline`. The async client accepts a sync or async `run`.
+
+Returns a `CustomerActionResult` whose `state` is one of:
+
+| State | Meaning | Callback ran |
+|---|---|---|
+| `REPORTED` | Outcome recorded; `self_reported_record_id` is set | yes |
+| `REPORT_PENDING` | Every report attempt failed; send `pending_report` later | yes |
+| `REPORT_CONFLICT` | A different outcome was already reported (409) | yes |
+| `REPORT_REJECTED` | The report was refused (for example 422) | yes |
+| `APPROVAL_PENDING` | Waiting for a reviewer; call again later with the same key | no |
+| `DENIED` | The policy or a reviewer refused | no |
+| `NOT_CUSTOMER_EXECUTED` | The policy is in adapter mode | no |
+| `VERIFICATION_FAILED` | The token did not verify | no |
+| `ALREADY_CONSUMED` | An earlier or concurrent call spent the permission | no |
+
+Outcomes: a normal return is `SUCCEEDED` (return `CustomerActionOutcome` to add
+`external_reference`, `evidence_hash` or `output`). `ActionNotPerformed` is
+`FAILED` (or `CANCELLED`); raise it only when the action definitely did not
+happen. Anything else, including a timeout, is `OUTCOME_UNKNOWN`.
+
+### `client.execution_gateway`
+
+- `report_customer_outcome(execution_id, status, *, external_reference, evidence_hash, output, output_hash, error)`
+- `issue_self_reported_record(execution_id, kind="OUTCOME")`: idempotent; `kind` may be `LATE_OUTCOME`
+- `list_self_reported_records(execution_id)`, `get_self_reported_record(record_id)`
+- `export_self_reported_record(record_id)`: the signed document alone
+- `verify_self_reported_record_online(record)`: checks against Blocklog's key registry
+- `verify(..., execution_mode=)` and `consume(..., execution_mode=)`: refused (409) if the token was issued for the other mode
+
+### `blocklog.verify_self_reported_record(record, trust_roots)`
+
+Offline check of a `blocklog-self-reported-record/1.0` document. `trust_roots`
+maps a key id to a public key (hex or base64) or to
+`{"public_key": ..., "status": "active" | "revoked"}`; build it from the
+published JWKS with `blocklog.self_reported.trust_roots_from_jwks`. The result
+has `signature_status` (`valid`, `invalid`, `unknown_key`, `revoked_key`,
+`malformed`, `wrong_record_type`), `signature_valid`, and always
+`authoritative: false` and `outcome_independently_verified: false`.
+
+A record proves what Blocklog authorized and what the customer reported. It
+does not prove the action happened. `ReceiptVerifier` refuses records, and this
+function refuses receipts.

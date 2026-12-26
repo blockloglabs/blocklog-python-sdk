@@ -28,6 +28,7 @@ from blocklog.batching.buffer import QueueHealth, validate_batch_acknowledgement
 from blocklog.client import (
     _authorization_failure,
     _BaseBlocklogClient,
+    _customer_mode_refusal,
     _is_rejection,
     _rejection_reason,
     _submission_params,
@@ -310,18 +311,30 @@ class AsyncBlocklogClient(_BaseBlocklogClient):
             subject_reference, idempotency_key,
         )
         authorization = await self.execution_gateway.authorize(**params, context=context or {}, approval=approval)
-        failure = _authorization_failure(authorization)
+        failure = _authorization_failure(authorization) or _customer_mode_refusal(authorization)
         if failure is not None:
             return failure
 
         token = authorization["token"]
-        verification = await self.execution_gateway.verify(token=token, **params)
+        verification = await self.execution_gateway.verify(token=token, **params, execution_mode="adapter")
         execution_id = _verified_execution_id(authorization, verification)
         if execution_id is None:
             return {"executed": False, "status": "VERIFICATION_FAILED", "verification": verification}
 
-        consumption = await self.execution_gateway.consume(token=token, processor=processor, action_type=action_type)
+        consumption = await self.execution_gateway.consume(
+            token=token, processor=processor, action_type=action_type, execution_mode="adapter",
+        )
         return _submission_result(execution_id, consumption)
+
+    async def execute_customer_action(self, *, processor: str, action_type: str, run: Any,
+                                      idempotency_key: str, **options: Any) -> Any:
+        """Async form of :meth:`BlocklogClient.execute_customer_action`; ``run`` may be sync or async."""
+        from blocklog.customer_actions import execute_customer_action_async
+
+        return await execute_customer_action_async(
+            self.execution_gateway, processor=processor, action_type=action_type, run=run,
+            idempotency_key=idempotency_key, **options,
+        )
 
     async def issue_receipt(self, execution_id: str) -> dict[str, Any]:
         """Issue or retrieve the authoritative signed receipt for a completed execution."""
