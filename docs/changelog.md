@@ -5,6 +5,10 @@ All notable changes to the Blocklog Python SDK will be documented in this file.
 ## [Unreleased]
 
 ### Fixed
+- With a backend that has the matching fix, `client.verify.log` and
+  `client.verify.batch` raise `ConflictError` (409) when verification ran and
+  failed, for example on a tampered payload. They raised `NotFoundError` (404),
+  which looked like an unknown id. `NotFoundError` now means only an unknown id.
 - `approval.request` and `decision.request_approval` accept `execution_id`, and
   `approval.reject` and `approval.escalate` accept `approval_id`. The API requires them.
 - `decision.request_approval` logs clearly when no approval was requested.
