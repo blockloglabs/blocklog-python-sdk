@@ -16,7 +16,7 @@ pip install blocklog
 ```python
 import blocklog
 
-print(blocklog.__version__)  # 0.3.0
+print(blocklog.__version__)  # 0.4.0
 ```
 
 ## Development

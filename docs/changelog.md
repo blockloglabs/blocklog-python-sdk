@@ -4,6 +4,25 @@ All notable changes to the Blocklog Python SDK will be documented in this file.
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-26
+
+### Upgrading from 0.3.0
+- Set `BLOCKLOG_API_KEY` and `BLOCKLOG_BASE_URL`. The generic `API_KEY` and
+  `BACKEND_URL` are no longer read.
+- Catch `ConflictError` as well as `NotFoundError` around `client.verify.log`
+  and `client.verify.batch`. A failed verification is now a 409; a 404 means
+  only an unknown id.
+- Pass `execution_id` to `approval.request` and `decision.request_approval`,
+  and `approval_id` to `approval.reject` and `approval.escalate`.
+- `close()`, `aclose()` and the context managers now flush for up to
+  `close_timeout` seconds (default 5). Lower it if shutdown must be immediate.
+- A background flush runs every `flush_interval` seconds. Code that relied on
+  events waiting for an explicit `flush()` will see them sent sooner.
+- No adapter ships, so for a policy you run yourself use
+  `execute_customer_action`. `execute_consequential_action` returns
+  `CUSTOMER_EXECUTED_MODE` for such a policy and runs nothing.
+- The customer-executed methods need a backend that has customer-executed actions.
+
 ### Added
 - Customer-executed actions. `client.execute_customer_action(...)` (and the
   async form, and `blocklog.execute_customer_action` on the global client)
